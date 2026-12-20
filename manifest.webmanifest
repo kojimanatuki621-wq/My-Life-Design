@@ -1,0 +1,22 @@
+{
+  "name": "MY LIFE DESIGN.",
+  "short_name": "MY LIFE",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f1eb",
+  "theme_color": "#292a2e",
+  "description": "A personal system for shaping your life.",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
