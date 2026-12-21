@@ -24,7 +24,7 @@
     }
     return Math.max(0, Math.min(100, Math.round(Number(g.progressValue)||0)));
   };
-  const activeGoals = data => (data.goals || []).filter(g => !['paused','archived','cancelled'].includes(g.status));
+  const activeGoals = data => (data.goals || []).filter(g => !['paused','archived','cancelled','deleted'].includes(g.status));
   const overall = data => {
     const list = activeGoals(data);
     if (!list.length) return null;
@@ -38,7 +38,7 @@
   const milestonesFor = (data, goalId) => (data.milestones || []).filter(m => m.goalId === goalId && m.status !== 'cancelled');
 
   function render(data) {
-    const goals = [...(data.goals || [])].sort((a,b) => {
+    const goals = [...(data.goals || [])].filter(g => g.status !== 'deleted').sort((a,b) => {
       const order = {high:0,medium:1,low:2};
       return (order[a.priority] ?? 1) - (order[b.priority] ?? 1) || String(a.title||'').localeCompare(String(b.title||''),'ja');
     });
@@ -140,7 +140,7 @@
     }));
     document.querySelectorAll('[data-goal-delete]').forEach(b=>b.addEventListener('click',()=>{
       const g=data.goals.find(x=>x.id===b.dataset.goalDelete);if(!g||!confirm('この目標をゴミ箱へ移動する？'))return;
-      data.trash=Array.isArray(data.trash)?data.trash:[];data.trash.push({...g,trashType:'goal',deletedAt:new Date().toISOString()});g.status='archived';
+      data.trash=Array.isArray(data.trash)?data.trash:[];data.trash.push({...g,originalStatus:g.status||'active',trashType:'goal',deletedAt:new Date().toISOString()});g.status='deleted';g.deletedAt=new Date().toISOString();
       if(saveNow())renderPage('goals');
     }));
     document.querySelectorAll('[data-goal-milestones]').forEach(b=>b.addEventListener('click',()=>{
