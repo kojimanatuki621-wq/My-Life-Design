@@ -64,56 +64,56 @@
       return (order[a.priority] ?? 1) - (order[b.priority] ?? 1) || String(a.title||'').localeCompare(String(b.title||''),'ja');
     });
     const pct = overall(data);
-    const trashMarkup = showGoalTrash ? `<section class="card" style="margin:18px 0"><div class="section-head"><h2>GOAL TRASH</h2><p>${trashedGoals.length} ITEMS</p></div>${trashedGoals.length ? trashedGoals.map(t=>`<div class="entry"><div class="row" style="justify-content:space-between;align-items:center"><div><b>${esc(t.title||'Untitled goal')}</b><p class="page-intro">${esc(t.category||'')} · ${esc(t.deletedAt||'')}</p></div><div class="row"><button class="tiny" data-trash-restore="${esc(t.id)}">RESTORE</button><button class="tiny" data-trash-purge="${esc(t.id)}">DELETE FOREVER</button></div></div></div>`).join('') : '<p>ゴミ箱は空です。</p>'}</section>` : '';
+    const trashMarkup = showGoalTrash ? `<section class="card" style="margin:18px 0"><div class="section-head"><h2>目標のゴミ箱</h2><p>${trashedGoals.length} ITEMS</p></div>${trashedGoals.length ? trashedGoals.map(t=>`<div class="entry"><div class="row" style="justify-content:space-between;align-items:center"><div><b>${esc(t.title||'タイトルなし')}</b><p class="page-intro">${esc(t.category||'')} · ${esc(t.deletedAt||'')}</p></div><div class="row"><button class="tiny" data-trash-restore="${esc(t.id)}">元に戻す</button><button class="tiny" data-trash-purge="${esc(t.id)}">完全に削除</button></div></div></div>`).join('') : '<p>ゴミ箱は空です。</p>'}</section>` : '';
     const cards = goals.map(g => {
       const p = progressOf(g, data), ms = milestonesFor(data, g.id);
       const status = g.status || 'active';
       return `<article class="card goal-card" data-goal-card="${esc(g.id)}">
-        <div class="card-top"><div><div class="eyebrow">${esc(g.category || 'UNCATEGORIZED')} · ${esc((g.goalLevel||'final').toUpperCase())}</div>
-        <h3>${esc(g.title || 'Untitled goal')}</h3></div><strong style="font:500 25px 'Cormorant Garamond';color:var(--accent)">${p}%</strong></div>
+        <div class="card-top"><div><div class="eyebrow">${esc(g.category || '未分類')} · ${esc((g.goalLevel||'final').toUpperCase())}</div>
+        <h3>${esc(g.title || 'タイトルなし')}</h3></div><strong style="font:500 25px 'Cormorant Garamond';color:var(--accent)">${p}%</strong></div>
         <p>${esc(g.purpose || '目的はまだ設定されていません。')}</p>
         <div class="progressline"><span style="width:${p}%"></span></div>
-        <div class="row" style="justify-content:space-between;margin-top:10px"><small>${esc(status.toUpperCase())} · ${esc((g.priority||'medium').toUpperCase())} PRIORITY</small><small>${g.deadline ? 'DUE '+esc(g.deadline) : 'NO DEADLINE'}</small></div>
+        <div class="row" style="justify-content:space-between;margin-top:10px"><small>${esc(status.toUpperCase())} · ${esc((g.priority||'medium').toUpperCase())} 優先度</small><small>${g.deadline ? 'DUE '+esc(g.deadline) : 'NO 期限'}</small></div>
         ${g.progressType==='numeric' ? `<p style="margin-top:7px">${Number(g.currentValue)||0} / ${Number(g.targetValue)||0}</p>` : ''}
         <div class="row" style="margin-top:12px">
-          <button class="tiny" data-goal-edit="${esc(g.id)}">EDIT</button>
-          <button class="tiny" data-goal-history="${esc(g.id)}">HISTORY</button>
-          ${status==='archived' ? `<button class="tiny" data-goal-unarchive="${esc(g.id)}">RESTORE</button>` : `<button class="tiny" data-goal-archive="${esc(g.id)}">ARCHIVE</button>`}
-          <button class="tiny" data-goal-milestones="${esc(g.id)}">MILESTONES (${ms.length})</button>
-          ${status==='completed' ? '' : `<button class="tiny" data-goal-complete="${esc(g.id)}">MARK COMPLETE</button>`}
-          ${status==='paused' ? `<button class="tiny" data-goal-resume="${esc(g.id)}">RESUME</button>` : `<button class="tiny" data-goal-pause="${esc(g.id)}">PAUSE</button>`}
-          <button class="tiny" data-goal-delete="${esc(g.id)}">DELETE</button>
+          <button class="tiny" data-goal-edit="${esc(g.id)}">編集</button>
+          <button class="tiny" data-goal-history="${esc(g.id)}">履歴</button>
+          ${status==='archived' ? `<button class="tiny" data-goal-unarchive="${esc(g.id)}">元に戻す</button>` : `<button class="tiny" data-goal-archive="${esc(g.id)}">アーカイブ</button>`}
+          <button class="tiny" data-goal-milestones="${esc(g.id)}">中間目標S (${ms.length})</button>
+          ${status==='completed' ? '' : `<button class="tiny" data-goal-complete="${esc(g.id)}">達成にする</button>`}
+          ${status==='paused' ? `<button class="tiny" data-goal-resume="${esc(g.id)}">再開</button>` : `<button class="tiny" data-goal-pause="${esc(g.id)}">一時停止</button>`}
+          <button class="tiny" data-goal-delete="${esc(g.id)}">削除</button>
         </div></article>`;
     }).join('');
-    return `<div class="eyebrow">TURN YOUR IDEALS INTO ACTION</div>
+    return `<div class="eyebrow">理想を行動につなげる</div>
       <h1 class="page-title">GOALS.</h1>
       <p class="page-intro">理想を具体的な目標へ。小さな進捗も、確かな記録に。</p>
       <section class="hero" style="padding:20px;margin-bottom:18px">
-        <div class="eyebrow">OVERALL GOAL PROGRESS</div>
-        <div style="display:flex;align-items:baseline;gap:10px"><strong style="font:500 42px 'Cormorant Garamond';color:var(--accent)">${pct===null?'—':pct+'%'}</strong><span class="page-intro">${pct===null?'対象目標なし':activeGoals(data).length+' ACTIVE GOALS'}</span></div>
+        <div class="eyebrow">全体の目標達成度</div>
+        <div style="display:flex;align-items:baseline;gap:10px"><strong style="font:500 42px 'Cormorant Garamond';color:var(--accent)">${pct===null?'—':pct+'%'}</strong><span class="page-intro">${pct===null?'対象目標なし':activeGoals(data).length+' 進行中 GOALS'}</span></div>
         <div class="progressline"><span style="width:${pct||0}%"></span></div>
       </section>
       <section class="card" style="margin-bottom:18px">
-        <div class="eyebrow">${editingId ? 'EDIT GOAL' : 'CREATE A NEW GOAL'}</div>
+        <div class="eyebrow">${editingId ? '目標を編集' : '新しい目標を作成'}</div>
         <div class="field"><label for="goalTitle">TITLE</label><input id="goalTitle" maxlength="120" placeholder="例：英検準1級に合格する"></div>
-        <div class="field"><label for="goalCategory">CATEGORY</label><select id="goalCategory">${categories.map(c=>`<option value="${c}">${c}</option>`).join('')}<option value="CUSTOM">CUSTOM</option></select></div>
-        <div class="field hidden" id="customCategoryWrap"><label for="goalCustomCategory">CUSTOM CATEGORY</label><input id="goalCustomCategory" maxlength="40" placeholder="カテゴリー名"></div>
-        <div class="field"><label for="goalLevel">GOAL LEVEL</label><select id="goalLevel"><option value="final">FINAL GOAL</option><option value="milestone">MILESTONE</option></select></div>
-        <div class="field"><label for="goalPurpose">PURPOSE（任意）</label><textarea id="goalPurpose" rows="2" placeholder="なぜ達成したい？"></textarea></div>
-        <div class="field"><label for="goalIdeal">IDEAL（任意）</label><textarea id="goalIdeal" rows="2" placeholder="達成した先に、どんな状態を実現したい？"></textarea></div>
-        <div class="field"><label for="goalCriteria">CRITERIA（任意）</label><textarea id="goalCriteria" rows="2" placeholder="何をもって達成とする？"></textarea></div>
-        <div class="field"><label for="goalNotes">NOTES（任意）</label><textarea id="goalNotes" rows="3" placeholder="気づき・補足・計画など"></textarea></div>
-        <div class="field"><label for="goalProgressType">PROGRESS METHOD</label><select id="goalProgressType"><option value="milestone">MILESTONE（中間目標の達成数）</option><option value="numeric">NUMERIC（数値）</option><option value="manual">MANUAL（手動）</option></select></div>
-        <div class="row" id="numericFields"><div class="field" style="flex:1"><label for="goalCurrent">CURRENT VALUE</label><input id="goalCurrent" type="number" min="0" step="any" value="0"></div><div class="field" style="flex:1"><label for="goalTarget">TARGET VALUE</label><input id="goalTarget" type="number" min="0" step="any" placeholder="目標値"></div></div>
-        <div class="field hidden" id="manualField"><label for="goalManual">PROGRESS %</label><input id="goalManual" type="number" min="0" max="100" value="0"></div>
-        <div class="row"><div class="field" style="flex:1"><label for="goalDeadline">DEADLINE（任意）</label><input id="goalDeadline" type="date"></div><div class="field" style="flex:1"><label for="goalPriority">PRIORITY</label><select id="goalPriority"><option value="high">HIGH</option><option value="medium" selected>MEDIUM</option><option value="low">LOW</option></select></div></div>
-        <div class="row"><button class="primary" id="goalSave">${editingId?'UPDATE GOAL':'ADD GOAL'}</button><button class="secondary ${editingId?'':'hidden'}" id="goalCancel">CANCEL</button></div>
-        <p class="page-intro" style="margin:10px 0 0">FINAL GOALの正式達成時のみ、報酬ポイントの対象になる設計だよ。</p>
+        <div class="field"><label for="goalCategory">カテゴリー</label><select id="goalCategory">${categories.map(c=>`<option value="${c}">${c}</option>`).join('')}<option value="CUSTOM">CUSTOM</option></select></div>
+        <div class="field hidden" id="customCategoryWrap"><label for="goalCustomCategory">CUSTOM カテゴリー</label><input id="goalCustomCategory" maxlength="40" placeholder="カテゴリー名"></div>
+        <div class="field"><label for="goalLevel">目標の種類</label><select id="goalLevel"><option value="final">最終目標</option><option value="milestone">中間目標</option></select></div>
+        <div class="field"><label for="goalPurpose">目的（任意）</label><textarea id="goalPurpose" rows="2" placeholder="なぜ達成したい？"></textarea></div>
+        <div class="field"><label for="goalIdeal">理想の状態（任意）</label><textarea id="goalIdeal" rows="2" placeholder="達成した先に、どんな状態を実現したい？"></textarea></div>
+        <div class="field"><label for="goalCriteria">達成条件（任意）</label><textarea id="goalCriteria" rows="2" placeholder="何をもって達成とする？"></textarea></div>
+        <div class="field"><label for="goalNotes">メモ（任意）</label><textarea id="goalNotes" rows="3" placeholder="気づき・補足・計画など"></textarea></div>
+        <div class="field"><label for="goalProgressType">進捗の管理方法</label><select id="goalProgressType"><option value="milestone">中間目標（中間目標の達成数）</option><option value="numeric">NUMERIC（数値）</option><option value="manual">MANUAL（手動）</option></select></div>
+        <div class="row" id="numericFields"><div class="field" style="flex:1"><label for="goalCurrent">現在の数値</label><input id="goalCurrent" type="number" min="0" step="any" value="0"></div><div class="field" style="flex:1"><label for="goalTarget">目標の数値</label><input id="goalTarget" type="number" min="0" step="any" placeholder="目標値"></div></div>
+        <div class="field hidden" id="manualField"><label for="goalManual">進捗率（％）</label><input id="goalManual" type="number" min="0" max="100" value="0"></div>
+        <div class="row"><div class="field" style="flex:1"><label for="goalDeadline">期限（任意）</label><input id="goalDeadline" type="date"></div><div class="field" style="flex:1"><label for="goalPriority">優先度</label><select id="goalPriority"><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div></div>
+        <div class="row"><button class="primary" id="goalSave">${editingId?'目標を更新':'目標を追加'}</button><button class="secondary ${editingId?'':'hidden'}" id="goalCancel">CANCEL</button></div>
+        <p class="page-intro" style="margin:10px 0 0">最終目標の正式達成時のみ、報酬ポイントの対象になる設計だよ。</p>
       </section>
-      <div class="section-head"><h2>Your goals</h2><p>${goals.length} / ${allGoals.length} SHOWN</p></div>
-      <div class="row" style="margin:0 0 12px"><button class="secondary" id="toggleGoalTrash">${showGoalTrash?'CLOSE TRASH':'OPEN TRASH'} (${trashedGoals.length})</button></div>
+      <div class="section-head"><h2>目標一覧</h2><p>${goals.length} / ${allGoals.length} 件を表示</p></div>
+      <div class="row" style="margin:0 0 12px"><button class="secondary" id="toggleGoalTrash">${showGoalTrash?'ゴミ箱を閉じる':'ゴミ箱を開く'} (${trashedGoals.length})</button></div>
       ${trashMarkup}
-      <section class="card" style="margin-bottom:12px"><div class="field"><label for="goalSearch">SEARCH GOALS</label><input id="goalSearch" value="${esc(goalSearch)}" placeholder="タイトル・目的・理想・メモ"></div><div class="row"><div class="field" style="flex:1"><label for="goalFilterCategory">CATEGORY</label><select id="goalFilterCategory"><option value="all">ALL CATEGORIES</option>${[...new Set([...categories,...allGoals.map(g=>g.category).filter(Boolean)])].map(c=>`<option value="${esc(c)}" ${goalCategoryFilter===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div class="field" style="flex:1"><label for="goalFilterStatus">STATUS</label><select id="goalFilterStatus"><option value="active" ${goalStatusFilter==='active'?'selected':''}>ACTIVE</option><option value="all" ${goalStatusFilter==='all'?'selected':''}>ALL</option><option value="paused" ${goalStatusFilter==='paused'?'selected':''}>PAUSED</option><option value="archived" ${goalStatusFilter==='archived'?'selected':''}>ARCHIVED</option><option value="completed" ${goalStatusFilter==='completed'?'selected':''}>COMPLETED</option></select></div><div class="field" style="flex:1"><label for="goalSort">SORT BY</label><select id="goalSort"><option value="priority" ${goalSort==='priority'?'selected':''}>PRIORITY</option><option value="deadline" ${goalSort==='deadline'?'selected':''}>DEADLINE</option><option value="progress" ${goalSort==='progress'?'selected':''}>PROGRESS</option><option value="newest" ${goalSort==='newest'?'selected':''}>NEWEST</option></select></div></div></section>
+      <section class="card" style="margin-bottom:12px"><div class="field"><label for="goalSearch">目標を検索</label><input id="goalSearch" value="${esc(goalSearch)}" placeholder="タイトル・目的・理想・メモ"></div><div class="row"><div class="field" style="flex:1"><label for="goalFilterCategory">カテゴリー</label><select id="goalFilterCategory"><option value="all">すべて</option>${[...new Set([...categories,...allGoals.map(g=>g.category).filter(Boolean)])].map(c=>`<option value="${esc(c)}" ${goalCategoryFilter===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div class="field" style="flex:1"><label for="goalFilterStatus">状態</label><select id="goalFilterStatus"><option value="active" ${goalStatusFilter==='active'?'selected':''}>進行中</option><option value="all" ${goalStatusFilter==='all'?'selected':''}>すべて</option><option value="paused" ${goalStatusFilter==='paused'?'selected':''}>一時停止</option><option value="archived" ${goalStatusFilter==='archived'?'selected':''}>アーカイブ</option><option value="completed" ${goalStatusFilter==='completed'?'selected':''}>達成</option></select></div><div class="field" style="flex:1"><label for="goalSort">並び順</label><select id="goalSort"><option value="priority" ${goalSort==='priority'?'selected':''}>優先度</option><option value="deadline" ${goalSort==='deadline'?'selected':''}>期限</option><option value="progress" ${goalSort==='progress'?'selected':''}>進捗率</option><option value="newest" ${goalSort==='newest'?'selected':''}>新しい順</option></select></div></div></section>
       <div class="cards">${cards || '<div class="card"><p>まだ目標はありません。最初の目標を登録してみよう。</p></div>'}</div>
       <div id="milestonePanel"></div>`;
   }
@@ -162,7 +162,7 @@
       $('goalProgressType').value=g.progressType||'milestone'; $('goalProgressType').dispatchEvent(new Event('change'));
       $('goalCurrent').value=g.currentValue??0; $('goalTarget').value=g.targetValue??''; $('goalManual').value=g.progressValue??0;
       $('goalDeadline').value=g.deadline||''; $('goalPriority').value=g.priority||'medium';
-      $('goalSave').textContent='UPDATE GOAL'; window.scrollTo({top:0,behavior:'smooth'});
+      $('goalSave').textContent='目標を更新'; window.scrollTo({top:0,behavior:'smooth'});
     }));
     document.querySelectorAll('[data-goal-complete]').forEach(b=>b.addEventListener('click',()=>{
       const g=data.goals.find(x=>x.id===b.dataset.goalComplete);if(!g||!confirm('この目標を正式に達成済みにする？'))return;
@@ -183,12 +183,12 @@
     document.querySelectorAll('[data-trash-restore]').forEach(b=>b.addEventListener('click',()=>{const item=(data.trash||[]).find(x=>x.trashType==='goal'&&x.id===b.dataset.trashRestore);if(!item)return;const goal=(data.goals||[]).find(x=>x.id===item.id);if(goal){goal.status=item.originalStatus==='deleted'?'active':(item.originalStatus||'active');goal.updatedAt=new Date().toISOString();logGoal(data,goal,'restored from trash',{status:'deleted'});}else{data.goals=data.goals||[];const restored={...item,status:item.originalStatus==='deleted'?'active':(item.originalStatus||'active'),updatedAt:new Date().toISOString()};delete restored.trashType;delete restored.originalStatus;delete restored.deletedAt;data.goals.push(restored);logGoal(data,restored,'restored from trash',{status:'deleted'});}data.trash=data.trash.filter(x=>!(x.trashType==='goal'&&x.id===item.id));if(saveNow())renderPage('goals');}));
     document.querySelectorAll('[data-trash-purge]').forEach(b=>b.addEventListener('click',()=>{const id=b.dataset.trashPurge;if(!confirm('この目標を完全に削除する？この操作は取り消せません。'))return;data.trash=(data.trash||[]).filter(x=>!(x.trashType==='goal'&&x.id===id));data.goals=(data.goals||[]).filter(x=>x.id!==id);data.milestones=(data.milestones||[]).filter(x=>x.goalId!==id);data.goalHistory=(data.goalHistory||[]).filter(x=>x.goalId!==id);if(saveNow())renderPage('goals');}));
     document.querySelectorAll('[data-goal-archive],[data-goal-unarchive]').forEach(b=>b.addEventListener('click',()=>{const g=data.goals.find(x=>x.id===(b.dataset.goalArchive||b.dataset.goalUnarchive));if(!g)return;const before={status:g.status||'active',progress:progressOf(g,data)};g.status=b.dataset.goalArchive?'archived':'active';g.updatedAt=new Date().toISOString();logGoal(data,g,b.dataset.goalArchive?'archived':'unarchived',before);if(saveNow())renderPage('goals');}));
-    document.querySelectorAll('[data-goal-history]').forEach(b=>b.addEventListener('click',()=>{const g=data.goals.find(x=>x.id===b.dataset.goalHistory);if(!g)return;const items=(data.goalHistory||[]).filter(x=>x.goalId===g.id).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));$('milestonePanel').innerHTML=`<section class="card" style="margin-top:18px"><div class="eyebrow">GOAL HISTORY</div><h3>${esc(g.title)}</h3>${items.length?items.map(x=>`<div class="entry"><time>${esc(new Date(x.createdAt).toLocaleString('ja-JP'))}</time><p><b>${esc(x.action.toUpperCase())}</b> · ${esc(x.after?.status||'')} · ${Number(x.after?.progress)||0}%</p></div>`).join(''):'<p>履歴はまだありません。</p>'}</section>`;$('milestonePanel').scrollIntoView({behavior:'smooth',block:'start'});}));
+    document.querySelectorAll('[data-goal-history]').forEach(b=>b.addEventListener('click',()=>{const g=data.goals.find(x=>x.id===b.dataset.goalHistory);if(!g)return;const items=(data.goalHistory||[]).filter(x=>x.goalId===g.id).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));$('milestonePanel').innerHTML=`<section class="card" style="margin-top:18px"><div class="eyebrow">目標の変更履歴</div><h3>${esc(g.title)}</h3>${items.length?items.map(x=>`<div class="entry"><time>${esc(new Date(x.createdAt).toLocaleString('ja-JP'))}</time><p><b>${esc(x.action.toUpperCase())}</b> · ${esc(x.after?.status||'')} · ${Number(x.after?.progress)||0}%</p></div>`).join(''):'<p>履歴はまだありません。</p>'}</section>`;$('milestonePanel').scrollIntoView({behavior:'smooth',block:'start'});}));
     document.querySelectorAll('[data-goal-milestones]').forEach(b=>b.addEventListener('click',()=>{
       const goalId=b.dataset.goalMilestones, g=data.goals.find(x=>x.id===goalId);if(!g)return;
       const ms=milestonesFor(data,goalId);
       const panel=$('milestonePanel');
-      panel.innerHTML=`<section class="card" style="margin-top:18px"><div class="eyebrow">MILESTONES</div><h3>${esc(g.title)}</h3><div class="field"><label for="milestoneTitle">NEW MILESTONE</label><input id="milestoneTitle" maxlength="120" placeholder="中間目標を入力"></div><button class="primary" id="addMilestone">ADD MILESTONE</button><div style="margin-top:12px">${ms.map(m=>`<div class="entry"><div class="row"><input type="checkbox" data-ms-check="${esc(m.id)}" ${m.status==='completed'?'checked':''}><span>${esc(m.title)}</span><button class="tiny" data-ms-delete="${esc(m.id)}">DELETE</button></div></div>`).join('')||'<p class="page-intro">中間目標はまだありません。</p>'}</div></section>`;
+      panel.innerHTML=`<section class="card" style="margin-top:18px"><div class="eyebrow">中間目標S</div><h3>${esc(g.title)}</h3><div class="field"><label for="milestoneTitle">NEW 中間目標</label><input id="milestoneTitle" maxlength="120" placeholder="中間目標を入力"></div><button class="primary" id="addMilestone">ADD 中間目標</button><div style="margin-top:12px">${ms.map(m=>`<div class="entry"><div class="row"><input type="checkbox" data-ms-check="${esc(m.id)}" ${m.status==='completed'?'checked':''}><span>${esc(m.title)}</span><button class="tiny" data-ms-delete="${esc(m.id)}">削除</button></div></div>`).join('')||'<p class="page-intro">中間目標はまだありません。</p>'}</div></section>`;
       $('addMilestone').onclick=()=>{const title=$('milestoneTitle').value.trim();if(!title)return alert('中間目標を入力してね。');data.milestones=Array.isArray(data.milestones)?data.milestones:[];data.milestones.push({id:uid(),goalId,title,status:'active',createdAt:new Date().toISOString()});g.updatedAt=new Date().toISOString();logGoal(data,g,'milestone added');if(saveNow())renderPage('goals');};
       panel.querySelectorAll('[data-ms-check]').forEach(c=>c.onchange=()=>{const m=data.milestones.find(x=>x.id===c.dataset.msCheck);if(!m)return;const before=progressOf(g,data);m.status=c.checked?'completed':'active';m.completedAt=c.checked?new Date().toISOString():null;g.updatedAt=new Date().toISOString();logGoal(data,g,c.checked?'milestone completed':'milestone reopened',{progress:before});if(saveNow())renderPage('goals');});
       panel.querySelectorAll('[data-ms-delete]').forEach(x=>x.onclick=()=>{if(!confirm('この中間目標を削除する？'))return;const before=progressOf(g,data);data.milestones=data.milestones.filter(m=>m.id!==x.dataset.msDelete);g.updatedAt=new Date().toISOString();logGoal(data,g,'milestone deleted',{progress:before});if(saveNow())renderPage('goals');});
