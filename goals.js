@@ -11,6 +11,15 @@
   const categories = ['APPEARANCE','INTELLECT','CULTURE','LIFESTYLE','PERSONALITY','FUTURE'];
   let editingId = null;
   let editingMilestoneId = null;
+  let goalSearch = '';
+  let goalCategoryFilter = 'all';
+  let goalStatusFilter = 'active';
+  let goalSort = 'priority';
+
+  const logGoal = (data, goal, action, before = null) => {
+    data.goalHistory = Array.isArray(data.goalHistory) ? data.goalHistory : [];
+    data.goalHistory.push({ id: uid(), goalId: goal.id, title: goal.title, action, before, after: { status: goal.status || 'active', progress: progressOf(goal, data), updatedAt: goal.updatedAt || new Date().toISOString() }, createdAt: new Date().toISOString() });
+  };
 
   const progressOf = (g, data) => {
     if (g.status === 'completed') return 100;
@@ -38,7 +47,17 @@
   const milestonesFor = (data, goalId) => (data.milestones || []).filter(m => m.goalId === goalId && m.status !== 'cancelled');
 
   function render(data) {
-    const goals = [...(data.goals || [])].filter(g => g.status !== 'deleted').sort((a,b) => {
+    const allGoals = [...(data.goals || [])].filter(g => g.status !== 'deleted');
+    const goals = allGoals.filter(g => {
+      const q = goalSearch.trim().toLocaleLowerCase();
+      const matchesText = !q || [g.title,g.purpose,g.ideal,g.criteria,g.notes,g.category].some(v => String(v || '').toLocaleLowerCase().includes(q));
+      const matchesCategory = goalCategoryFilter === 'all' || g.category === goalCategoryFilter;
+      const matchesStatus = goalStatusFilter === 'all' || (goalStatusFilter === 'active' ? !['paused','archived','cancelled','completed'].includes(g.status) : g.status === goalStatusFilter);
+      return matchesText && matchesCategory && matchesStatus;
+    }).sort((a,b) => {
+      if (goalSort === 'deadline') return String(a.deadline || '9999').localeCompare(String(b.deadline || '9999'));
+      if (goalSort === 'progress') return progressOf(b,data) - progressOf(a,data);
+      if (goalSort === 'newest') return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
       const order = {high:0,medium:1,low:2};
       return (order[a.priority] ?? 1) - (order[b.priority] ?? 1) || String(a.title||'').localeCompare(String(b.title||''),'ja');
     });
@@ -55,6 +74,8 @@
         ${g.progressType==='numeric' ? `<p style="margin-top:7px">${Number(g.currentValue)||0} / ${Number(g.targetValue)||0}</p>` : ''}
         <div class="row" style="margin-top:12px">
           <button class="tiny" data-goal-edit="${esc(g.id)}">EDIT</button>
+          <button class="tiny" data-goal-history="${esc(g.id)}">HISTORY</button>
+          ${status==='archived' ? `<button class="tiny" data-goal-unarchive="${esc(g.id)}">RESTORE</button>` : `<button class="tiny" data-goal-archive="${esc(g.id)}">ARCHIVE</button>`}
           <button class="tiny" data-goal-milestones="${esc(g.id)}">MILESTONES (${ms.length})</button>
           ${status==='completed' ? '' : `<button class="tiny" data-goal-complete="${esc(g.id)}">MARK COMPLETE</button>`}
           ${status==='paused' ? `<button class="tiny" data-goal-resume="${esc(g.id)}">RESUME</button>` : `<button class="tiny" data-goal-pause="${esc(g.id)}">PAUSE</button>`}
@@ -76,6 +97,9 @@
         <div class="field hidden" id="customCategoryWrap"><label for="goalCustomCategory">CUSTOM CATEGORY</label><input id="goalCustomCategory" maxlength="40" placeholder="カテゴリー名"></div>
         <div class="field"><label for="goalLevel">GOAL LEVEL</label><select id="goalLevel"><option value="final">FINAL GOAL</option><option value="milestone">MILESTONE</option></select></div>
         <div class="field"><label for="goalPurpose">PURPOSE（任意）</label><textarea id="goalPurpose" rows="2" placeholder="なぜ達成したい？"></textarea></div>
+        <div class="field"><label for="goalIdeal">IDEAL（任意）</label><textarea id="goalIdeal" rows="2" placeholder="達成した先に、どんな状態を実現したい？"></textarea></div>
+        <div class="field"><label for="goalCriteria">CRITERIA（任意）</label><textarea id="goalCriteria" rows="2" placeholder="何をもって達成とする？"></textarea></div>
+        <div class="field"><label for="goalNotes">NOTES（任意）</label><textarea id="goalNotes" rows="3" placeholder="気づき・補足・計画など"></textarea></div>
         <div class="field"><label for="goalProgressType">PROGRESS METHOD</label><select id="goalProgressType"><option value="milestone">MILESTONE（中間目標の達成数）</option><option value="numeric">NUMERIC（数値）</option><option value="manual">MANUAL（手動）</option></select></div>
         <div class="row" id="numericFields"><div class="field" style="flex:1"><label for="goalCurrent">CURRENT VALUE</label><input id="goalCurrent" type="number" min="0" step="any" value="0"></div><div class="field" style="flex:1"><label for="goalTarget">TARGET VALUE</label><input id="goalTarget" type="number" min="0" step="any" placeholder="目標値"></div></div>
         <div class="field hidden" id="manualField"><label for="goalManual">PROGRESS %</label><input id="goalManual" type="number" min="0" max="100" value="0"></div>
@@ -83,7 +107,8 @@
         <div class="row"><button class="primary" id="goalSave">${editingId?'UPDATE GOAL':'ADD GOAL'}</button><button class="secondary ${editingId?'':'hidden'}" id="goalCancel">CANCEL</button></div>
         <p class="page-intro" style="margin:10px 0 0">FINAL GOALの正式達成時のみ、報酬ポイントの対象になる設計だよ。</p>
       </section>
-      <div class="section-head"><h2>Your goals</h2><p>${goals.length} TOTAL</p></div>
+      <div class="section-head"><h2>Your goals</h2><p>${goals.length} / ${allGoals.length} SHOWN</p></div>
+      <section class="card" style="margin-bottom:12px"><div class="field"><label for="goalSearch">SEARCH GOALS</label><input id="goalSearch" value="${esc(goalSearch)}" placeholder="タイトル・目的・理想・メモ"></div><div class="row"><div class="field" style="flex:1"><label for="goalFilterCategory">CATEGORY</label><select id="goalFilterCategory"><option value="all">ALL CATEGORIES</option>${[...new Set([...categories,...allGoals.map(g=>g.category).filter(Boolean)])].map(c=>`<option value="${esc(c)}" ${goalCategoryFilter===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div class="field" style="flex:1"><label for="goalFilterStatus">STATUS</label><select id="goalFilterStatus"><option value="active" ${goalStatusFilter==='active'?'selected':''}>ACTIVE</option><option value="all" ${goalStatusFilter==='all'?'selected':''}>ALL</option><option value="paused" ${goalStatusFilter==='paused'?'selected':''}>PAUSED</option><option value="archived" ${goalStatusFilter==='archived'?'selected':''}>ARCHIVED</option><option value="completed" ${goalStatusFilter==='completed'?'selected':''}>COMPLETED</option></select></div><div class="field" style="flex:1"><label for="goalSort">SORT BY</label><select id="goalSort"><option value="priority" ${goalSort==='priority'?'selected':''}>PRIORITY</option><option value="deadline" ${goalSort==='deadline'?'selected':''}>DEADLINE</option><option value="progress" ${goalSort==='progress'?'selected':''}>PROGRESS</option><option value="newest" ${goalSort==='newest'?'selected':''}>NEWEST</option></select></div></div></section>
       <div class="cards">${cards || '<div class="card"><p>まだ目標はありません。最初の目標を登録してみよう。</p></div>'}</div>
       <div id="milestonePanel"></div>`;
   }
@@ -96,6 +121,10 @@
       $('manualField').classList.toggle('hidden', type.value !== 'manual');
     };
     type?.addEventListener('change', syncFields); syncFields();
+    $('goalSearch')?.addEventListener('input', e => { goalSearch=e.target.value; const pos=e.target.selectionStart; renderPage('goals'); const input=$('goalSearch'); input?.focus(); input?.setSelectionRange(pos,pos); });
+    $('goalFilterCategory')?.addEventListener('change', e => { goalCategoryFilter=e.target.value; renderPage('goals'); });
+    $('goalFilterStatus')?.addEventListener('change', e => { goalStatusFilter=e.target.value; renderPage('goals'); });
+    $('goalSort')?.addEventListener('change', e => { goalSort=e.target.value; renderPage('goals'); });
     category?.addEventListener('change', () => $('customCategoryWrap').classList.toggle('hidden', category.value !== 'CUSTOM'));
     const reset = () => { editingId = null; editingMilestoneId = null; renderPage('goals'); };
     $('goalCancel')?.addEventListener('click', reset);
@@ -107,14 +136,16 @@
       const existing = editingId ? data.goals.find(g => g.id === editingId) : null;
       const g = {
         id: editingId || uid(), title, category: cat, goalLevel: $('goalLevel').value,
-        purpose: $('goalPurpose').value.trim(), progressType: type.value,
+        purpose: $('goalPurpose').value.trim(), ideal: $('goalIdeal').value.trim(), criteria: $('goalCriteria').value.trim(), notes: $('goalNotes').value.trim(), progressType: type.value,
         currentValue: Number($('goalCurrent').value)||0, targetValue: Number($('goalTarget').value)||0,
         progressValue: Math.max(0,Math.min(100,Number($('goalManual').value)||0)),
         deadline: $('goalDeadline').value || null, priority: $('goalPriority').value,
         status: existing?.status || 'active', weight: existing?.weight || 1,
         createdAt: existing?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString()
       };
+      const before = existing ? { title: existing.title, status: existing.status, progress: progressOf(existing,data), purpose: existing.purpose || '', ideal: existing.ideal || '', criteria: existing.criteria || '', notes: existing.notes || '' } : null;
       if (existing) Object.assign(existing,g); else data.goals.push(g);
+      logGoal(data,g,existing?'updated':'created',before);
       if (saveNow()) { editingId=null; renderPage('goals'); } else alert('保存を確認できなかったよ。入力内容を確認してね。');
     });
     document.querySelectorAll('[data-goal-edit]').forEach(b => b.addEventListener('click', () => {
@@ -122,7 +153,7 @@
       editingId=g.id; renderPage('goals');
       $('goalTitle').value=g.title||''; $('goalCategory').value=categories.includes(g.category)?g.category:'CUSTOM';
       if($('goalCategory').value==='CUSTOM'){$('customCategoryWrap').classList.remove('hidden');$('goalCustomCategory').value=g.category||'';}
-      $('goalLevel').value=g.goalLevel||'final'; $('goalPurpose').value=g.purpose||'';
+      $('goalLevel').value=g.goalLevel||'final'; $('goalPurpose').value=g.purpose||''; $('goalIdeal').value=g.ideal||''; $('goalCriteria').value=g.criteria||''; $('goalNotes').value=g.notes||'';
       $('goalProgressType').value=g.progressType||'milestone'; $('goalProgressType').dispatchEvent(new Event('change'));
       $('goalCurrent').value=g.currentValue??0; $('goalTarget').value=g.targetValue??''; $('goalManual').value=g.progressValue??0;
       $('goalDeadline').value=g.deadline||''; $('goalPriority').value=g.priority||'medium';
@@ -130,19 +161,21 @@
     }));
     document.querySelectorAll('[data-goal-complete]').forEach(b=>b.addEventListener('click',()=>{
       const g=data.goals.find(x=>x.id===b.dataset.goalComplete);if(!g||!confirm('この目標を正式に達成済みにする？'))return;
-      g.status='completed';g.completedAt=new Date().toISOString();g.progressValue=100;
+      const before={status:g.status||'active',progress:progressOf(g,data)};g.status='completed';g.completedAt=new Date().toISOString();g.progressValue=100;g.updatedAt=new Date().toISOString();logGoal(data,g,'completed',before);
       if(g.goalLevel==='final'&&!g.rewardEventId){data.rewards=data.rewards||{};data.rewards.pointsBalance=(Number(data.rewards.pointsBalance)||0)+10;data.rewards.events=Array.isArray(data.rewards.events)?data.rewards.events:[];g.rewardEventId=uid();data.rewards.events.push({id:g.rewardEventId,type:'final-goal-completed',goalId:g.id,points:10,createdAt:new Date().toISOString()});}
       if(saveNow())renderPage('goals');
     }));
     document.querySelectorAll('[data-goal-pause],[data-goal-resume]').forEach(b=>b.addEventListener('click',()=>{
       const g=data.goals.find(x=>x.id===(b.dataset.goalPause||b.dataset.goalResume));if(!g)return;
-      g.status=b.dataset.goalPause?'paused':'active';g.updatedAt=new Date().toISOString();if(saveNow())renderPage('goals');
+      const before={status:g.status||'active',progress:progressOf(g,data)};g.status=b.dataset.goalPause?'paused':'active';g.updatedAt=new Date().toISOString();logGoal(data,g,b.dataset.goalPause?'paused':'resumed',before);if(saveNow())renderPage('goals');
     }));
     document.querySelectorAll('[data-goal-delete]').forEach(b=>b.addEventListener('click',()=>{
       const g=data.goals.find(x=>x.id===b.dataset.goalDelete);if(!g||!confirm('この目標をゴミ箱へ移動する？'))return;
-      data.trash=Array.isArray(data.trash)?data.trash:[];data.trash.push({...g,originalStatus:g.status||'active',trashType:'goal',deletedAt:new Date().toISOString()});g.status='deleted';g.deletedAt=new Date().toISOString();
+      const before={status:g.status||'active',progress:progressOf(g,data)};data.trash=Array.isArray(data.trash)?data.trash:[];data.trash.push({...g,originalStatus:g.status||'active',trashType:'goal',deletedAt:new Date().toISOString()});g.status='deleted';g.deletedAt=new Date().toISOString();g.updatedAt=new Date().toISOString();logGoal(data,g,'deleted',before);
       if(saveNow())renderPage('goals');
     }));
+    document.querySelectorAll('[data-goal-archive],[data-goal-unarchive]').forEach(b=>b.addEventListener('click',()=>{const g=data.goals.find(x=>x.id===(b.dataset.goalArchive||b.dataset.goalUnarchive));if(!g)return;const before={status:g.status||'active',progress:progressOf(g,data)};g.status=b.dataset.goalArchive?'archived':'active';g.updatedAt=new Date().toISOString();logGoal(data,g,b.dataset.goalArchive?'archived':'unarchived',before);if(saveNow())renderPage('goals');}));
+    document.querySelectorAll('[data-goal-history]').forEach(b=>b.addEventListener('click',()=>{const g=data.goals.find(x=>x.id===b.dataset.goalHistory);if(!g)return;const items=(data.goalHistory||[]).filter(x=>x.goalId===g.id).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));$('milestonePanel').innerHTML=`<section class="card" style="margin-top:18px"><div class="eyebrow">GOAL HISTORY</div><h3>${esc(g.title)}</h3>${items.length?items.map(x=>`<div class="entry"><time>${esc(new Date(x.createdAt).toLocaleString('ja-JP'))}</time><p><b>${esc(x.action.toUpperCase())}</b> · ${esc(x.after?.status||'')} · ${Number(x.after?.progress)||0}%</p></div>`).join(''):'<p>履歴はまだありません。</p>'}</section>`;$('milestonePanel').scrollIntoView({behavior:'smooth',block:'start'});}));
     document.querySelectorAll('[data-goal-milestones]').forEach(b=>b.addEventListener('click',()=>{
       const goalId=b.dataset.goalMilestones, g=data.goals.find(x=>x.id===goalId);if(!g)return;
       const ms=milestonesFor(data,goalId);
