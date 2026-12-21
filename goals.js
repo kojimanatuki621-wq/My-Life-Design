@@ -19,6 +19,7 @@
   let goalStatusFilter = 'active';
   let goalSort = 'priority';
   let showGoalTrash = false;
+  const openGoalCategories = new Set();
 
   const logGoal = (data, goal, action, before = null) => {
     data.goalHistory = Array.isArray(data.goalHistory) ? data.goalHistory : [];
@@ -68,7 +69,7 @@
     });
     const pct = overall(data);
     const trashMarkup = showGoalTrash ? `<section class="card" style="margin:18px 0"><div class="section-head"><h2>目標のゴミ箱</h2><p>${trashedGoals.length}件</p></div>${trashedGoals.length ? trashedGoals.map(t=>`<div class="entry"><div class="row" style="justify-content:space-between;align-items:center"><div><b>${esc(t.title||'タイトルなし')}</b><p class="page-intro">${esc(t.category||'')} · ${esc(t.deletedAt||'')}</p></div><div class="row"><button class="tiny" data-trash-restore="${esc(t.id)}">元に戻す</button><button class="tiny" data-trash-purge="${esc(t.id)}">完全に削除</button></div></div></div>`).join('') : '<p>ゴミ箱は空です。</p>'}</section>` : '';
-    const cards = goals.map(g => {
+    const goalCard = g => {
       const p = progressOf(g, data), ms = milestonesFor(data, g.id);
       const status = g.status || 'active';
       return `<article class="card goal-card" data-goal-card="${esc(g.id)}">
@@ -87,6 +88,19 @@
           ${status==='paused' ? `<button class="tiny" data-goal-resume="${esc(g.id)}">再開</button>` : `<button class="tiny" data-goal-pause="${esc(g.id)}">一時停止</button>`}
           <button class="tiny" data-goal-delete="${esc(g.id)}">削除</button>
         </div></article>`;
+    };
+    const categoryOrder = [...categories, ...[...new Set(goals.map(g=>g.category).filter(Boolean))].filter(c=>!categories.includes(c))];
+    const visibleCategories = categoryOrder.filter(c=>goals.some(g=>g.category===c));
+    const categoryGroups = visibleCategories.map(c=>{
+      const items=goals.filter(g=>g.category===c);
+      const opened=goalSearch.trim() || goalCategoryFilter!=='all' || openGoalCategories.has(c);
+      return `<section class="goal-category-group" style="margin-bottom:10px">
+        <button class="secondary" type="button" data-goal-category-toggle="${esc(c)}" aria-expanded="${opened}" style="width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;padding:14px 16px">
+          <span><b>${esc(categoryJa(c))}</b><small style="display:block;color:var(--muted);margin-top:3px">${items.length}項目</small></span>
+          <span aria-hidden="true">${opened?'⌄':'›'}</span>
+        </button>
+        ${opened?`<div class="cards" style="margin-top:10px">${items.map(goalCard).join('')}</div>`:''}
+      </section>`;
     }).join('');
     return `<div class="eyebrow">GOALS & GROWTH</div>
       <h1 class="page-title">目標</h1>
@@ -117,7 +131,7 @@
       <div class="row" style="margin:0 0 12px"><button class="secondary" id="toggleGoalTrash">${showGoalTrash?'ゴミ箱を閉じる':'ゴミ箱を開く'} (${trashedGoals.length})</button></div>
       ${trashMarkup}
       <section class="card" style="margin-bottom:12px"><div class="field"><label for="goalSearch">目標を検索</label><input id="goalSearch" value="${esc(goalSearch)}" placeholder="タイトル・目的・理想・メモ"></div><div class="row"><div class="field" style="flex:1"><label for="goalFilterCategory">カテゴリー</label><select id="goalFilterCategory"><option value="all">すべて</option>${[...new Set([...categories,...allGoals.map(g=>g.category).filter(Boolean)])].map(c=>`<option value="${esc(c)}" ${goalCategoryFilter===c?'selected':''} >${esc(categoryJa(c))}</option>`).join('')}</select></div><div class="field" style="flex:1"><label for="goalFilterStatus">状態</label><select id="goalFilterStatus"><option value="active" ${goalStatusFilter==='active'?'selected':''}>進行中</option><option value="all" ${goalStatusFilter==='all'?'selected':''}>すべて</option><option value="paused" ${goalStatusFilter==='paused'?'selected':''}>一時停止</option><option value="archived" ${goalStatusFilter==='archived'?'selected':''}>アーカイブ</option><option value="completed" ${goalStatusFilter==='completed'?'selected':''}>達成</option></select></div><div class="field" style="flex:1"><label for="goalSort">並び順</label><select id="goalSort"><option value="priority" ${goalSort==='priority'?'selected':''}>優先度</option><option value="deadline" ${goalSort==='deadline'?'selected':''}>期限</option><option value="progress" ${goalSort==='progress'?'selected':''}>進捗率</option><option value="newest" ${goalSort==='newest'?'selected':''}>新しい順</option></select></div></div></section>
-      <div class="cards">${cards || '<div class="card"><p>まだ目標はありません。最初の目標を登録してみよう。</p></div>'}</div>
+      ${categoryGroups || '<div class="card"><p>まだ目標はありません。最初の目標を登録してみよう。</p></div>'}
       <div id="milestonePanel"></div>`;
   }
 
@@ -130,6 +144,7 @@
     };
     type?.addEventListener('change', syncFields); syncFields();
     $('goalSearch')?.addEventListener('input', e => { goalSearch=e.target.value; const pos=e.target.selectionStart; renderPage('goals'); const input=$('goalSearch'); input?.focus(); input?.setSelectionRange(pos,pos); });
+    document.querySelectorAll('[data-goal-category-toggle]').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.goalCategoryToggle;if(openGoalCategories.has(key))openGoalCategories.delete(key);else openGoalCategories.add(key);renderPage('goals');}));
     $('goalFilterCategory')?.addEventListener('change', e => { goalCategoryFilter=e.target.value; renderPage('goals'); });
     $('goalFilterStatus')?.addEventListener('change', e => { goalStatusFilter=e.target.value; renderPage('goals'); });
     $('goalSort')?.addEventListener('change', e => { goalSort=e.target.value; renderPage('goals'); });
