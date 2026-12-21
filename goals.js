@@ -9,6 +9,9 @@
   }[c]));
   const uid = () => globalThis.crypto?.randomUUID?.() || `goal-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const categories = ['APPEARANCE','INTELLECT','CULTURE','LIFESTYLE','PERSONALITY','FUTURE'];
+  const categoryJa = c => ({APPEARANCE:'外見',INTELLECT:'知性',CULTURE:'教養',LIFESTYLE:'生活',PERSONALITY:'人格',FUTURE:'将来'}[c] || c || '未分類');
+  const statusJa = s => ({active:'進行中',paused:'一時停止',archived:'アーカイブ',completed:'達成',cancelled:'中止',deleted:'削除済み'}[s] || s || '未設定');
+  const priorityJa = p => ({high:'高',medium:'中',low:'低'}[p] || p || '中');
   let editingId = null;
   let editingMilestoneId = null;
   let goalSearch = '';
@@ -69,11 +72,11 @@
       const p = progressOf(g, data), ms = milestonesFor(data, g.id);
       const status = g.status || 'active';
       return `<article class="card goal-card" data-goal-card="${esc(g.id)}">
-        <div class="card-top"><div><div class="eyebrow">${esc(g.category || '未分類')} · ${esc((g.goalLevel||'final').toUpperCase())}</div>
+        <div class="card-top"><div><div class="eyebrow">${esc(g.category || '未分類')} · ${g.goalLevel==='milestone'?'中間目標':'最終目標'}</div>
         <h3>${esc(g.title || 'タイトルなし')}</h3></div><strong style="font:500 25px 'Cormorant Garamond';color:var(--accent)">${p}%</strong></div>
         <p>${esc(g.purpose || '目的はまだ設定されていません。')}</p>
         <div class="progressline"><span style="width:${p}%"></span></div>
-        <div class="row" style="justify-content:space-between;margin-top:10px"><small>${esc(status.toUpperCase())} · ${esc((g.priority||'medium').toUpperCase())} 優先度</small><small>${g.deadline ? 'DUE '+esc(g.deadline) : 'NO 期限'}</small></div>
+        <div class="row" style="justify-content:space-between;margin-top:10px"><small>${esc(statusJa(status))} · ${esc(priorityJa(g.priority))} 優先度</small><small>${g.deadline ? 'DUE '+esc(g.deadline) : 'NO 期限'}</small></div>
         ${g.progressType==='numeric' ? `<p style="margin-top:7px">${Number(g.currentValue)||0} / ${Number(g.targetValue)||0}</p>` : ''}
         <div class="row" style="margin-top:12px">
           <button class="tiny" data-goal-edit="${esc(g.id)}">編集</button>
@@ -96,7 +99,7 @@
       <section class="card" style="margin-bottom:18px">
         <div class="eyebrow">${editingId ? '目標を編集' : '新しい目標を作成'}</div>
         <div class="field"><label for="goalTitle">TITLE</label><input id="goalTitle" maxlength="120" placeholder="例：英検準1級に合格する"></div>
-        <div class="field"><label for="goalCategory">カテゴリー</label><select id="goalCategory">${categories.map(c=>`<option value="${c}">${c}</option>`).join('')}<option value="CUSTOM">CUSTOM</option></select></div>
+        <div class="field"><label for="goalCategory">カテゴリー</label><select id="goalCategory">${categories.map(c=>`<option value="${c}">${categoryJa(c)}</option>`).join('')}<option value="CUSTOM">CUSTOM</option></select></div>
         <div class="field hidden" id="customCategoryWrap"><label for="goalCustomCategory">CUSTOM カテゴリー</label><input id="goalCustomCategory" maxlength="40" placeholder="カテゴリー名"></div>
         <div class="field"><label for="goalLevel">目標の種類</label><select id="goalLevel"><option value="final">最終目標</option><option value="milestone">中間目標</option></select></div>
         <div class="field"><label for="goalPurpose">目的（任意）</label><textarea id="goalPurpose" rows="2" placeholder="なぜ達成したい？"></textarea></div>
