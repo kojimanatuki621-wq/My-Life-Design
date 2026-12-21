@@ -85,8 +85,149 @@ const status=(s)=>{const el=$('saveStatus');el.textContent=s;el.classList.add('s
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateKey=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 function openDB(){return new Promise((resolve,reject)=>{if(!('indexedDB'in window)){resolve(null);return;}const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(DB_STORE))d.createObjectStore(DB_STORE,{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+
+function applyPersonalChecklistSeed(){
+ if(data.personalChecklistSeedVersion>=1)return false;
+ data.goals=Array.isArray(data.goals)?data.goals:[];
+ data.milestones=Array.isArray(data.milestones)?data.milestones:[];
+ data.habits=Array.isArray(data.habits)?data.habits:[];
+ const stamp=new Date().toISOString();
+ const goalRows=[
+ ['高校生活の準備を整える','LIFESTYLE','入学前に必要な手続き・持ち物・生活面の準備を一覧化し、完了したものを確認する。'],
+ ['勉強習慣を安定させる','INTELLECT','無理のない学習時間と曜日を決め、週ごとに実行状況を振り返る。'],
+ ['英語の基礎力を伸ばす','INTELLECT','語彙・文法・読解・リスニングを分けて学習し、理解できた範囲を記録する。'],
+ ['簿記の基礎を学ぶ','INTELLECT','簿記3級相当の基礎から学び、仕訳と基本問題を自力で解けるようにする。'],
+ ['高校で使う文房具・持ち物を揃える','LIFESTYLE','学校からの案内を確認し、必要な物だけをリスト化して準備する。'],
+ ['自分に合った勉強方法を確立する','INTELLECT','学習方法ごとの理解度・継続しやすさを記録し、自分に合う方法を選ぶ。'],
+ ['身だしなみやヘアスタイルを整える','APPEARANCE','校則と自分の好みを両立できる髪型・服装・身だしなみを整える。'],
+ ['高校生活での目標を明確にする','FUTURE','学習・部活動・人間関係・趣味の分野ごとに、やりたいことを言語化する。'],
+ ['生活リズムを整える','LIFESTYLE','起床・就寝・学習・自由時間の目安を決め、無理なく続けられる生活リズムを作る。'],
+ ['簿記2級を取得する','FUTURE','商業簿記・工業簿記を学び、問題演習と模擬試験で合格水準に到達して合格する。'],
+ ['英検準1級を取得する','FUTURE','語彙・読解・リスニング・ライティング・スピーキングを対策し、試験に合格する。'],
+ ['軽音楽部に入る','CULTURE','高校の部活動情報を確認し、入部手続きと活動内容を把握する。'],
+ ['ボーカルに挑戦する','CULTURE','発声・音程・リズム・表現を練習し、好きな曲を安定して歌えるようにする。'],
+ ['勉強と資格取得を両立する','FUTURE','学校課題と資格学習の予定を分けて管理し、週ごとに負担を調整する。'],
+ ['充実した高校生活を送る','LIFESTYLE','学習・部活動・友人関係・趣味・休息の時間を大切にし、経験を記録する。'],
+ ['定期テストで安定した成績を取る','INTELLECT','テスト範囲を早めに確認し、授業内容の復習と問題演習を計画的に行う。'],
+ ['得意科目をさらに伸ばす','INTELLECT','得意科目の発展内容や応用問題に取り組み、理解を深める。'],
+ ['苦手科目を克服する','INTELLECT','つまずく単元を特定し、基礎の確認から段階的に解き直す。'],
+ ['読書量を増やす','CULTURE','興味のある本を選び、読了した本と印象に残った内容を記録する。'],
+ ['語彙力・文章力を伸ばす','INTELLECT','読書や文章作成で新しい語句を使い、自分の考えを分かりやすく文章にする。'],
+ ['新しい分野の知識を増やす','CULTURE','関心を持ったテーマを調べ、要点と疑問点を自分の言葉でまとめる。'],
+ ['自分の得意分野を見つける','PERSONALITY','授業・活動・趣味で得意だったことや続けたいことを記録し、共通点を探す。'],
+ ['検定・資格に複数挑戦する','FUTURE','興味と学習負担を確認し、簿記・英語以外の検定候補を調べて選ぶ。'],
+ ['自分で学習計画を立てて実行する','INTELLECT','週の初めに学習内容と時間を決め、週末に実行状況を確認する。'],
+ ['ライブに出演する','CULTURE','演奏曲を決め、個人練習とバンド練習を重ねて本番に出演する。'],
+ ['文化祭を楽しむ','LIFESTYLE','企画・準備・当日の活動に参加し、やってみたい役割に挑戦する。'],
+ ['体育祭を楽しむ','LIFESTYLE','参加できる競技や係を確認し、クラスの活動に積極的に参加する。'],
+ ['軽音楽部で活動する','CULTURE','練習・ミーティング・校内外の発表に継続して参加する。'],
+ ['バンドを組む','CULTURE','一緒に演奏したい人を見つけ、担当パートと練習曲を相談して決める。'],
+ ['友達とたくさん思い出を作る','LIFESTYLE','学校行事や放課後の活動に参加し、印象に残った出来事を記録する。'],
+ ['新しい友達を作る','PERSONALITY','挨拶や会話のきっかけを自分から作り、少しずつ交流を広げる。'],
+ ['放課後に友達と出かける','LIFESTYLE','予定と校則・帰宅時間を確認し、友達と行き先を相談して出かける。'],
+ ['新しい趣味を見つける','CULTURE','興味のある活動を実際に試し、続けたいと思えるものを探す。'],
+ ['行ったことのない場所に行く','LIFESTYLE','安全と予定を確認し、家族や友人と新しい場所へ出かける。'],
+ ['カラオケに行く','CULTURE','好きな曲や新しい曲を歌い、歌唱の表現やレパートリーを広げる。'],
+ ['学校行事に積極的に参加する','LIFESTYLE','行事ごとに参加できる役割を見つけ、準備から当日まで関わる。'],
+ ['自分から人に話しかける','PERSONALITY','挨拶・質問・共通の話題から、自分から会話を始める機会を作る。'],
+ ['高校生活ならではの経験をする','LIFESTYLE','部活動・行事・学習・交流で興味のあることに挑戦し、経験を記録する。'],
+ ['色々な人と交流する','PERSONALITY','クラス・部活動・行事などで、普段話さない人とも会話する機会を作る。'],
+ ['思考力をさらに伸ばす','INTELLECT','一つのテーマについて根拠・反例・別の見方を整理し、自分の結論をまとめる。'],
+ ['知識の幅を広げる','CULTURE','興味の異なる分野にも触れ、学んだ内容を短く記録する。'],
+ ['語彙力を高める','INTELLECT','読書や学習で出会った語句の意味・用例を調べ、文章や会話で使う。'],
+ ['自分の考えを言語化する','PERSONALITY','考えたことを日記やメモに書き、理由と結論を整理する。'],
+ ['論理的思考力を鍛える','INTELLECT','主張・根拠・前提・反例を分けて考え、説明の飛躍がないか確認する。'],
+ ['表現力を高める','CULTURE','歌・文章・会話・創作で、伝えたい内容に合う表現を試す。'],
+ ['行動力を身につける','PERSONALITY','やりたいことを小さな最初の行動に分け、決めた日に着手する。'],
+ ['継続力を身につける','PERSONALITY','続ける内容を小さく設定し、実施した日と中断した理由を記録する。'],
+ ['時間管理能力を高める','LIFESTYLE','予定に所要時間と予備時間を設け、実際にかかった時間を振り返る。'],
+ ['人とのコミュニケーション能力を高める','PERSONALITY','相手の話を聞き、状況に応じて質問・説明・意見を伝える練習をする。'],
+ ['自分の得意・不得意を理解する','PERSONALITY','活動後に得意だった点・難しかった点・次に試すことを記録する。'],
+ ['自分の価値観を深める','PERSONALITY','大切にしたいことや判断の理由を振り返り、自分の言葉でまとめる。'],
+ ['作詞に挑戦する','CULTURE','テーマ・視点・伝えたい感情を決め、歌詞を一曲分書き上げる。'],
+ ['作曲に挑戦する','CULTURE','メロディーやコード進行を試し、短いオリジナル曲を形にする。'],
+ ['オリジナル曲を完成させる','CULTURE','歌詞・メロディー・構成を整え、最初から最後まで演奏できる形にする。'],
+ ['ピアノを弾く機会を増やす','CULTURE','弾きたい曲や練習課題を決め、定期的に演奏する。'],
+ ['絵を描く','CULTURE','描きたい題材を決め、完成した作品や制作途中の記録を残す。'],
+ ['音楽理論を学ぶ','CULTURE','音程・音階・和音・リズム・曲の構成を順番に学び、実際の曲で確認する。'],
+ ['美術・芸術への理解を深める','CULTURE','作品を鑑賞し、技法・時代背景・自分が受けた印象を調べてまとめる。'],
+ ['ジャズについて学ぶ','CULTURE','ジャズの歴史・演奏家・スタイル・アルバムを調べ、聴いた記録を残す。'],
+ ['好きな音楽を開拓する','CULTURE','普段聴かない年代・ジャンル・アーティストの曲を聴き、気に入った曲を保存する。'],
+ ['月に1冊本を読む','CULTURE','毎月1冊を目安に本を読み、読了日と印象に残った内容を記録する。'],
+ ['新しいジャンルの本を読む','CULTURE','普段選ばないジャンルから本を選び、読んだ感想を記録する。'],
+ ['興味のある分野を調べる','CULTURE','疑問を一つ決め、複数の情報を確認して要点をまとめる。'],
+ ['気になった言葉を記録する','INTELLECT','意味や使い方を調べ、例文と一緒にノートへ残す。'],
+ ['美術館・博物館に行く','CULTURE','展示内容と開館情報を確認して訪問し、印象に残った作品や展示を記録する。'],
+ ['ニュースや時事問題に触れる','CULTURE','社会の出来事を定期的に確認し、事実と意見を分けて要点をまとめる。'],
+ ['お金の管理を学ぶ','LIFESTYLE','収入・支出・貯蓄の基本を学び、日常の選択に活かす。'],
+ ['家計簿・支出記録をつける','LIFESTYLE','使った金額と用途を記録し、週または月ごとに支出を振り返る。'],
+ ['貯金する','LIFESTYLE','目的と目標額を自分で決め、無理のない範囲で貯蓄を続ける。'],
+ ['将来の仕事について調べる','FUTURE','興味のある仕事の仕事内容・必要な能力・進路を調べて比較する。'],
+ ['自分の将来像を考える','FUTURE','仕事・暮らし・大切にしたい価値観について考え、定期的に見直す。'],
+ ['ジャズバー経営について学ぶ','FUTURE','店舗運営・接客・音響・会計・飲食店経営の基礎を調べて記録する。']
+ ];
+ const seenGoals=new Set(data.goals.map(x=>x.title));
+ for(const [title,category,criteria] of goalRows){if(seenGoals.has(title))continue;data.goals.push({id:uid(),title,category,goalLevel:'final',purpose:'自分の興味や将来につながる経験・能力として取り組む。',ideal:'具体的な行動を続け、達成した内容を自分の記録で確認できる状態。',criteria,notes:'進め方や期限・数値目標は、実際の予定に合わせて自分で調整する。',progressType:'milestone',currentValue:0,targetValue:0,progressValue:0,deadline:null,priority:'medium',status:'active',weight:1,createdAt:stamp,updatedAt:stamp});}
+ const dailyRows=[
+ ['英語の勉強','その日に学ぶ内容を決め、語彙・文法・読解・リスニングのいずれかに取り組み、学習内容を記録する。'],
+ ['英単語の暗記','新しい単語と前に覚えた単語を確認し、意味・品詞・用例をチェックする。'],
+ ['英語の長文読解','英文を読み、段落ごとの要点と分からなかった表現を確認する。'],
+ ['英語のリスニング','英語音声を聞き、聞き取れた内容と聞き取れなかった箇所を確認する。'],
+ ['英文法の復習','学習した文法事項を見直し、例文や練習問題で理解を確認する。'],
+ ['簿記の勉強','学習範囲を決め、仕訳または論点の確認と問題演習を行う。'],
+ ['学校の予習','次の授業範囲を確認し、教科書を読み疑問点をメモする。'],
+ ['学校の復習','その日の授業内容を見直し、重要事項と理解できていない点を整理する。'],
+ ['課題・提出物の確認','提出期限と必要な作業を確認し、取りかかる課題を決める。'],
+ ['その日の学習内容を記録する','取り組んだ科目・内容・分からなかった点・次にやることを記録する。'],
+ ['読書','本を読み、気になった表現や内容を一つ記録する。'],
+ ['ピアノの練習','練習する曲や部分を決め、音・リズム・表現を確認しながら弾く。'],
+ ['歌の練習','発声・音程・リズム・歌詞の表現のうち、その日の課題を決めて練習する。'],
+ ['音楽を聴く','一曲を意識して聴き、気づいた音・構成・好きな部分を記録する。'],
+ ['作詞・作曲','短い時間でも歌詞・メロディー・コード・構成のいずれかを進める。'],
+ ['新しい知識をひとつ学ぶ','気になったテーマを一つ調べ、要点を自分の言葉でメモする。'],
+ ['朝決まった時間に起きる','前日に決めた起床時刻を目安に起き、起床時刻を記録する。'],
+ ['朝の支度を整える','洗顔・歯磨き・着替え・持ち物確認を済ませ、出発準備を整える。'],
+ ['部屋を片付ける','使った物を元の場所に戻し、床や通路に物を放置しない。'],
+ ['机の上を整理する','学習に使わない物を片付け、次に使う教材と文房具を揃える。'],
+ ['持ち物を確認する','翌日必要な教材・文房具・提出物を予定表と照らして確認する。'],
+ ['日記を書く','その日の出来事・考えたこと・気づいたことを自分の言葉で記録する。'],
+ ['翌日の予定を確認する','学校・課題・予定・準備物を確認し、優先順位を決める。'],
+ ['その日の振り返りをする','できたこと・難しかったこと・明日試すことを一つずつ整理する。'],
+ ['夜の支度を整える','入浴・歯磨き・翌日の準備を済ませ、寝る前に必要なことを終える。'],
+ ['決めた時間に寝る','自分で設定した就寝時刻を目安に、寝る準備を始める。'],
+ ['自分の時間を確保する','予定の中に休息や趣味の時間を設け、無理のない一日にする。'],
+ ['スキンケア','洗顔後に肌の状態に合わせた基本の保湿ケアを行う。'],
+ ['ヘアケア','髪をやさしく整え、必要に応じて乾かす・ブラッシングする。'],
+ ['爪や手元のケア','爪や手を清潔に整え、必要に応じて保湿する。'],
+ ['翌日の服装を考える','翌日の予定と校則を確認し、着る服や必要な物を準備する。'],
+ ['身だしなみを確認する','髪・服装・持ち物が清潔で整っているか確認する。'],
+ ['メイクの練習・研究','校則や予定に配慮し、色・質感・手順などを調べたり練習したりする。']
+ ];
+ const seenHabits=new Set(data.habits.map(x=>x.name));
+ for(const [name,note] of dailyRows){if(seenHabits.has(name))continue;data.habits.push({id:uid(),name,days:[0,1,2,3,4,5,6],startDate:'2026-12-22',note,status:'active',createdAt:stamp});}
+ const weeklyRows=[
+ ['今週の目標を振り返る','今週立てた目標を一つずつ確認し、達成・途中・未着手に分ける。'],
+ ['今週の学習内容を振り返る','教科・資格ごとに学習した内容と理解できた範囲を確認する。'],
+ ['英語の学習進捗を確認する','語彙・文法・読解・リスニングの実施状況と次の課題を記録する。'],
+ ['簿記の学習進捗を確認する','学習した論点・解けた問題・間違えた問題を確認する。'],
+ ['今週の課題・提出物を確認する','提出済み・未提出・翌週締切の課題を確認し、次の行動を決める。'],
+ ['習慣の達成状況を確認する','毎日の習慣記録を見て、続けやすかった点と難しかった点を確認する。'],
+ ['できたことを記録する','今週できたことを具体的な行動や成果で書き残す。'],
+ ['できなかったことの原因を考える','未達成の項目について、時間・準備・難易度など原因を整理する。'],
+ ['来週に持ち越すことを整理する','未完了の課題や目標を確認し、翌週に続けるものを選ぶ。'],
+ ['来週の予定を立てる','学校・課題・資格学習・部活動・休息の予定を確認して配置する。'],
+ ['部屋・机・持ち物を整理する','机・学用品・バッグを整え、翌週に必要な物を準備する。'],
+ ['来週の目標を決める','学習・生活・趣味から優先する目標を選び、実行する行動を決める。'],
+ ['今週の思い出を記録する','印象に残った出来事や楽しかったことを短く記録する。'],
+ ['自分の成長を振り返る','先週と比べてできるようになったことや考え方の変化を記録する。']
+ ];
+ for(const [name,note] of weeklyRows){if(seenHabits.has(name))continue;data.habits.push({id:uid(),name,days:[0],startDate:'2026-12-27',note,status:'active',createdAt:stamp});}
+ data.personalChecklistSeedVersion=1;
+ return true;
+}
+
 function migrate(old){const base=fresh();if(!old||typeof old!=='object')return base;const merged={...base,...old,schemaVersion:VERSION};if(merged.profile?.welcomeMessage==='A little progress, every day.')merged.profile.welcomeMessage='毎日、少しずつ前へ。';merged.profile={...base.profile,...(old.profile||{})};merged.settings={...base.settings,...(old.settings||{})};merged.rewards={...base.rewards,...(old.rewards||{})};for(const k of Object.keys(base)){if(Array.isArray(base[k])&&!Array.isArray(merged[k]))merged[k]=[];}if(!merged.philosophy||typeof merged.philosophy!=='object')merged.philosophy=base.philosophy;return merged;}
-async function load(){try{const raw=localStorage.getItem(KEY);if(raw===null){data=fresh();ready=true;db=await openDB();status('新しいデータ · 準備完了');return;}const parsed=JSON.parse(raw);if(!parsed||typeof parsed!=='object'||!Number.isInteger(parsed.schemaVersion))throw Error('保存データの形式を確認できません。');if(parsed.schemaVersion>VERSION)throw Error('このデータは新しいアプリ版で作成されています。');const backupRaw=raw;data=migrate(parsed);db=await openDB();if(parsed.schemaVersion!==VERSION){localStorage.setItem(KEY+'.migration-backup',backupRaw);const serialized=JSON.stringify(data);localStorage.setItem(KEY,serialized);if(localStorage.getItem(KEY)!==serialized)throw Error('移行後の確認に失敗しました。');}ready=true;status('データ読み込み完了');}catch(e){ready=false;status('読み込みエラー · 元のデータは保持されています');$('app').innerHTML=`<div class="notice"><b>データを安全に読み込めませんでした。</b><p>${esc(e.message)}</p>既存データは初期化・上書きしていません。バックアップからの復旧を検討してください。</div>`;}}
+async function load(){try{const raw=localStorage.getItem(KEY);if(raw===null){data=fresh();applyPersonalChecklistSeed();db=await openDB();const serialized=JSON.stringify(data);localStorage.setItem(KEY,serialized);if(localStorage.getItem(KEY)!==serialized)throw Error('初期データの保存確認に失敗しました。');ready=true;status('新しいデータ · 個人チェックリスト登録済み');return;}const parsed=JSON.parse(raw);if(!parsed||typeof parsed!=='object'||!Number.isInteger(parsed.schemaVersion))throw Error('保存データの形式を確認できません。');if(parsed.schemaVersion>VERSION)throw Error('このデータは新しいアプリ版で作成されています。');const backupRaw=raw;data=migrate(parsed);db=await openDB();const seeded=applyPersonalChecklistSeed();if(parsed.schemaVersion!==VERSION||seeded){localStorage.setItem(KEY+'.migration-backup',backupRaw);const serialized=JSON.stringify(data);localStorage.setItem(KEY,serialized);if(localStorage.getItem(KEY)!==serialized)throw Error('移行後の確認に失敗しました。');}ready=true;status(seeded?'個人チェックリスト登録済み':'データ読み込み完了');}catch(e){ready=false;status('読み込みエラー · 元のデータは保持されています');$('app').innerHTML=`<div class="notice"><b>データを安全に読み込めませんでした。</b><p>${esc(e.message)}</p>既存データは初期化・上書きしていません。バックアップからの復旧を検討してください。</div>`;}}
 function saveNow(){if(!ready)return false;try{data.updatedAt=iso();const s=JSON.stringify(data);localStorage.setItem(KEY,s);if(localStorage.getItem(KEY)!==s)throw Error('read-back mismatch');status('保存済み · '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}));return true;}catch(e){status('保存エラー · 入力内容は保持されています');return false;}}
 function scheduleSave(){if(!ready)return;status('保存中…');clearTimeout(timer);timer=setTimeout(saveNow,300);}
 function idbPut(record){return new Promise((resolve,reject)=>{if(!db){reject(Error('画像保存領域を利用できません'));return;}const tx=db.transaction(DB_STORE,'readwrite');tx.objectStore(DB_STORE).put(record);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
