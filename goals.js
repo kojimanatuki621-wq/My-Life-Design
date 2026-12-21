@@ -15,6 +15,7 @@
   let goalCategoryFilter = 'all';
   let goalStatusFilter = 'active';
   let goalSort = 'priority';
+  let showGoalTrash = false;
 
   const logGoal = (data, goal, action, before = null) => {
     data.goalHistory = Array.isArray(data.goalHistory) ? data.goalHistory : [];
@@ -48,6 +49,7 @@
 
   function render(data) {
     const allGoals = [...(data.goals || [])].filter(g => g.status !== 'deleted');
+    const trashedGoals = (data.trash || []).filter(x => x.trashType === 'goal');
     const goals = allGoals.filter(g => {
       const q = goalSearch.trim().toLocaleLowerCase();
       const matchesText = !q || [g.title,g.purpose,g.ideal,g.criteria,g.notes,g.category].some(v => String(v || '').toLocaleLowerCase().includes(q));
@@ -62,6 +64,7 @@
       return (order[a.priority] ?? 1) - (order[b.priority] ?? 1) || String(a.title||'').localeCompare(String(b.title||''),'ja');
     });
     const pct = overall(data);
+    const trashMarkup = showGoalTrash ? `<section class="card" style="margin:18px 0"><div class="section-head"><h2>GOAL TRASH</h2><p>${trashedGoals.length} ITEMS</p></div>${trashedGoals.length ? trashedGoals.map(t=>`<div class="entry"><div class="row" style="justify-content:space-between;align-items:center"><div><b>${esc(t.title||'Untitled goal')}</b><p class="page-intro">${esc(t.category||'')} · ${esc(t.deletedAt||'')}</p></div><div class="row"><button class="tiny" data-trash-restore="${esc(t.id)}">RESTORE</button><button class="tiny" data-trash-purge="${esc(t.id)}">DELETE FOREVER</button></div></div></div>`).join('') : '<p>ゴミ箱は空です。</p>'}</section>` : '';
     const cards = goals.map(g => {
       const p = progressOf(g, data), ms = milestonesFor(data, g.id);
       const status = g.status || 'active';
@@ -108,6 +111,8 @@
         <p class="page-intro" style="margin:10px 0 0">FINAL GOALの正式達成時のみ、報酬ポイントの対象になる設計だよ。</p>
       </section>
       <div class="section-head"><h2>Your goals</h2><p>${goals.length} / ${allGoals.length} SHOWN</p></div>
+      <div class="row" style="margin:0 0 12px"><button class="secondary" id="toggleGoalTrash">${showGoalTrash?'CLOSE TRASH':'OPEN TRASH'} (${trashedGoals.length})</button></div>
+      ${trashMarkup}
       <section class="card" style="margin-bottom:12px"><div class="field"><label for="goalSearch">SEARCH GOALS</label><input id="goalSearch" value="${esc(goalSearch)}" placeholder="タイトル・目的・理想・メモ"></div><div class="row"><div class="field" style="flex:1"><label for="goalFilterCategory">CATEGORY</label><select id="goalFilterCategory"><option value="all">ALL CATEGORIES</option>${[...new Set([...categories,...allGoals.map(g=>g.category).filter(Boolean)])].map(c=>`<option value="${esc(c)}" ${goalCategoryFilter===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div class="field" style="flex:1"><label for="goalFilterStatus">STATUS</label><select id="goalFilterStatus"><option value="active" ${goalStatusFilter==='active'?'selected':''}>ACTIVE</option><option value="all" ${goalStatusFilter==='all'?'selected':''}>ALL</option><option value="paused" ${goalStatusFilter==='paused'?'selected':''}>PAUSED</option><option value="archived" ${goalStatusFilter==='archived'?'selected':''}>ARCHIVED</option><option value="completed" ${goalStatusFilter==='completed'?'selected':''}>COMPLETED</option></select></div><div class="field" style="flex:1"><label for="goalSort">SORT BY</label><select id="goalSort"><option value="priority" ${goalSort==='priority'?'selected':''}>PRIORITY</option><option value="deadline" ${goalSort==='deadline'?'selected':''}>DEADLINE</option><option value="progress" ${goalSort==='progress'?'selected':''}>PROGRESS</option><option value="newest" ${goalSort==='newest'?'selected':''}>NEWEST</option></select></div></div></section>
       <div class="cards">${cards || '<div class="card"><p>まだ目標はありません。最初の目標を登録してみよう。</p></div>'}</div>
       <div id="milestonePanel"></div>`;
@@ -174,6 +179,9 @@
       const before={status:g.status||'active',progress:progressOf(g,data)};data.trash=Array.isArray(data.trash)?data.trash:[];data.trash.push({...g,originalStatus:g.status||'active',trashType:'goal',deletedAt:new Date().toISOString()});g.status='deleted';g.deletedAt=new Date().toISOString();g.updatedAt=new Date().toISOString();logGoal(data,g,'deleted',before);
       if(saveNow())renderPage('goals');
     }));
+    $('toggleGoalTrash')?.addEventListener('click',()=>{showGoalTrash=!showGoalTrash;renderPage('goals');});
+    document.querySelectorAll('[data-trash-restore]').forEach(b=>b.addEventListener('click',()=>{const item=(data.trash||[]).find(x=>x.trashType==='goal'&&x.id===b.dataset.trashRestore);if(!item)return;const goal=(data.goals||[]).find(x=>x.id===item.id);if(goal){goal.status=item.originalStatus==='deleted'?'active':(item.originalStatus||'active');goal.updatedAt=new Date().toISOString();logGoal(data,goal,'restored from trash',{status:'deleted'});}else{data.goals=data.goals||[];const restored={...item,status:item.originalStatus==='deleted'?'active':(item.originalStatus||'active'),updatedAt:new Date().toISOString()};delete restored.trashType;delete restored.originalStatus;delete restored.deletedAt;data.goals.push(restored);logGoal(data,restored,'restored from trash',{status:'deleted'});}data.trash=data.trash.filter(x=>!(x.trashType==='goal'&&x.id===item.id));if(saveNow())renderPage('goals');}));
+    document.querySelectorAll('[data-trash-purge]').forEach(b=>b.addEventListener('click',()=>{const id=b.dataset.trashPurge;if(!confirm('この目標を完全に削除する？この操作は取り消せません。'))return;data.trash=(data.trash||[]).filter(x=>!(x.trashType==='goal'&&x.id===id));data.goals=(data.goals||[]).filter(x=>x.id!==id);data.milestones=(data.milestones||[]).filter(x=>x.goalId!==id);data.goalHistory=(data.goalHistory||[]).filter(x=>x.goalId!==id);if(saveNow())renderPage('goals');}));
     document.querySelectorAll('[data-goal-archive],[data-goal-unarchive]').forEach(b=>b.addEventListener('click',()=>{const g=data.goals.find(x=>x.id===(b.dataset.goalArchive||b.dataset.goalUnarchive));if(!g)return;const before={status:g.status||'active',progress:progressOf(g,data)};g.status=b.dataset.goalArchive?'archived':'active';g.updatedAt=new Date().toISOString();logGoal(data,g,b.dataset.goalArchive?'archived':'unarchived',before);if(saveNow())renderPage('goals');}));
     document.querySelectorAll('[data-goal-history]').forEach(b=>b.addEventListener('click',()=>{const g=data.goals.find(x=>x.id===b.dataset.goalHistory);if(!g)return;const items=(data.goalHistory||[]).filter(x=>x.goalId===g.id).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));$('milestonePanel').innerHTML=`<section class="card" style="margin-top:18px"><div class="eyebrow">GOAL HISTORY</div><h3>${esc(g.title)}</h3>${items.length?items.map(x=>`<div class="entry"><time>${esc(new Date(x.createdAt).toLocaleString('ja-JP'))}</time><p><b>${esc(x.action.toUpperCase())}</b> · ${esc(x.after?.status||'')} · ${Number(x.after?.progress)||0}%</p></div>`).join(''):'<p>履歴はまだありません。</p>'}</section>`;$('milestonePanel').scrollIntoView({behavior:'smooth',block:'start'});}));
     document.querySelectorAll('[data-goal-milestones]').forEach(b=>b.addEventListener('click',()=>{
@@ -181,9 +189,9 @@
       const ms=milestonesFor(data,goalId);
       const panel=$('milestonePanel');
       panel.innerHTML=`<section class="card" style="margin-top:18px"><div class="eyebrow">MILESTONES</div><h3>${esc(g.title)}</h3><div class="field"><label for="milestoneTitle">NEW MILESTONE</label><input id="milestoneTitle" maxlength="120" placeholder="中間目標を入力"></div><button class="primary" id="addMilestone">ADD MILESTONE</button><div style="margin-top:12px">${ms.map(m=>`<div class="entry"><div class="row"><input type="checkbox" data-ms-check="${esc(m.id)}" ${m.status==='completed'?'checked':''}><span>${esc(m.title)}</span><button class="tiny" data-ms-delete="${esc(m.id)}">DELETE</button></div></div>`).join('')||'<p class="page-intro">中間目標はまだありません。</p>'}</div></section>`;
-      $('addMilestone').onclick=()=>{const title=$('milestoneTitle').value.trim();if(!title)return alert('中間目標を入力してね。');data.milestones=Array.isArray(data.milestones)?data.milestones:[];data.milestones.push({id:uid(),goalId,title,status:'active',createdAt:new Date().toISOString()});if(saveNow())renderPage('goals');};
-      panel.querySelectorAll('[data-ms-check]').forEach(c=>c.onchange=()=>{const m=data.milestones.find(x=>x.id===c.dataset.msCheck);if(!m)return;m.status=c.checked?'completed':'active';m.completedAt=c.checked?new Date().toISOString():null;if(saveNow())renderPage('goals');});
-      panel.querySelectorAll('[data-ms-delete]').forEach(x=>x.onclick=()=>{if(!confirm('この中間目標を削除する？'))return;data.milestones=data.milestones.filter(m=>m.id!==x.dataset.msDelete);if(saveNow())renderPage('goals');});
+      $('addMilestone').onclick=()=>{const title=$('milestoneTitle').value.trim();if(!title)return alert('中間目標を入力してね。');data.milestones=Array.isArray(data.milestones)?data.milestones:[];data.milestones.push({id:uid(),goalId,title,status:'active',createdAt:new Date().toISOString()});g.updatedAt=new Date().toISOString();logGoal(data,g,'milestone added');if(saveNow())renderPage('goals');};
+      panel.querySelectorAll('[data-ms-check]').forEach(c=>c.onchange=()=>{const m=data.milestones.find(x=>x.id===c.dataset.msCheck);if(!m)return;const before=progressOf(g,data);m.status=c.checked?'completed':'active';m.completedAt=c.checked?new Date().toISOString():null;g.updatedAt=new Date().toISOString();logGoal(data,g,c.checked?'milestone completed':'milestone reopened',{progress:before});if(saveNow())renderPage('goals');});
+      panel.querySelectorAll('[data-ms-delete]').forEach(x=>x.onclick=()=>{if(!confirm('この中間目標を削除する？'))return;const before=progressOf(g,data);data.milestones=data.milestones.filter(m=>m.id!==x.dataset.msDelete);g.updatedAt=new Date().toISOString();logGoal(data,g,'milestone deleted',{progress:before});if(saveNow())renderPage('goals');});
       panel.scrollIntoView({behavior:'smooth',block:'start'});
     }));
   }
