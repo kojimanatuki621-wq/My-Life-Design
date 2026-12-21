@@ -4,7 +4,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>globalThis.crypto?.randomUUID?.()||'j-'+Date.now()+'-'+Math.random().toString(36).slice(2);
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const kinds={daily:{label:'DAILY JOURNAL',ja:'日々の日記',array:'journals'},review:{label:'WEEKLY / MONTHLY REVIEW',ja:'定期レビュー',array:'reviews'},analysis:{label:'SELF ANALYSIS',ja:'自己分析',array:'selfAnalysis'},growth:{label:'GROWTH RECORD',ja:'成長記録',array:'growthRecords'}};
-let active='daily',editingId=null,filter='',tagFilter='',fromDate='',toDate='',favoritesOnly=false,saveTimer=null,formState='idle';
+let active='daily',editingId=null,filter='',tagFilter='',fromDate='',toDate='',favoritesOnly=false,saveTimer=null,formState='idle',flushCurrent=()=>{};
+document.addEventListener('click',e=>{if(e.target.closest('.navbtn,[data-go]'))flushCurrent();},true);
 function ensure(d){for(const k of ['journals','reviews','selfAnalysis','growthRecords','editHistory','trash'])if(!Array.isArray(d[k]))d[k]=[];}
 function fields(kind,x={}) {
  if(kind==='daily')return [
@@ -68,7 +69,7 @@ if(old)Object.assign(old,item);else arr().push(item);if(!old)editingId=item.id;
 if(final){d.editHistory=d.editHistory||[];d.editHistory.push({id:uid(),type:'JOURNAL_'+active.toUpperCase(),recordId:item.id,title:item.title||item.body?.slice(0,40)||kinds[active].ja,action:old&&old.status!=='draft'?'updated':'created',at:new Date().toISOString()});}
 if(save()){formState='saved';const s=document.getElementById('j-save-state');if(s)s.textContent=final?'保存済み':'自動保存済み';if(final){editingId=null;go('journal');}}else{formState='error';const s=document.getElementById('j-save-state');if(s)s.textContent='保存エラー · 入力内容は保持中';}
 };
-document.querySelectorAll('.navbtn,[data-go]').forEach(b=>b.addEventListener('click',()=>{clearTimeout(saveTimer);saveRecord(false);},{capture:true}));
+flushCurrent=()=>{clearTimeout(saveTimer);saveRecord(false);};
 document.querySelectorAll('#app input,#app textarea,#app select').forEach(el=>{if(el.id.startsWith('j-')&&!['j-search','j-from','j-to','j-fav-filter','j-tag-filter'].includes(el.id)){el.addEventListener('input',()=>{formState='typing';const s=document.getElementById('j-save-state');if(s)s.textContent='保存中…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveRecord(false),700);});el.addEventListener('change',()=>{clearTimeout(saveTimer);saveRecord(false);});}});
 document.getElementById('j-save')?.addEventListener('click',()=>{clearTimeout(saveTimer);saveRecord(true);});
 document.getElementById('j-cancel')?.addEventListener('click',()=>{clearTimeout(saveTimer);editingId=null;formState='idle';go('journal');});
