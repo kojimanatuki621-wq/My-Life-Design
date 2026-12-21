@@ -64,8 +64,8 @@ document.querySelectorAll('[data-jtab]').forEach(b=>b.onclick=()=>{active=b.data
 const arr=()=>d[kinds[active].array];
 const saveRecord=(final=false)=>{const x=readForm(active);if(!meaningful(active,x)){if(final)alert('内容をひとつ以上入力してね。');return;}let old=editingId?arr().find(e=>e.id===editingId):null;if(!old&&!final&&x.date===today()&&!x.title&&!x.body&&active==='daily'&&!meaningful(active,x))return;
 const item={...(old||{}),...x,id:old?.id||editingId||uid(),date:x.date||today(),createdAt:old?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),status:final?'saved':'draft'};
-if(old)Object.assign(old,item);else{arr().push(item);if(final)editingId=item.id;}
-d.editHistory=d.editHistory||[];d.editHistory.push({id:uid(),type:'JOURNAL_'+active.toUpperCase(),recordId:item.id,title:item.title||item.body?.slice(0,40)||kinds[active].ja,action:old?'updated':'created',at:new Date().toISOString()});
+if(old)Object.assign(old,item);else arr().push(item);if(!old)editingId=item.id;
+if(final){d.editHistory=d.editHistory||[];d.editHistory.push({id:uid(),type:'JOURNAL_'+active.toUpperCase(),recordId:item.id,title:item.title||item.body?.slice(0,40)||kinds[active].ja,action:old&&old.status!=='draft'?'updated':'created',at:new Date().toISOString()});}
 if(save()){formState='saved';const s=document.getElementById('j-save-state');if(s)s.textContent=final?'保存済み':'自動保存済み';if(final){editingId=null;go('journal');}}else{formState='error';const s=document.getElementById('j-save-state');if(s)s.textContent='保存エラー · 入力内容は保持中';}
 };
 document.querySelectorAll('#app input,#app textarea,#app select').forEach(el=>{if(el.id.startsWith('j-')&&!['j-search','j-from','j-to','j-fav-filter','j-tag-filter'].includes(el.id)){el.addEventListener('input',()=>{formState='typing';const s=document.getElementById('j-save-state');if(s)s.textContent='保存中…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveRecord(false),700);});el.addEventListener('change',()=>{clearTimeout(saveTimer);saveRecord(false);});}});
