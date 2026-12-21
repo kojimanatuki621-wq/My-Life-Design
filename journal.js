@@ -8,7 +8,7 @@ let active='daily',editingId=null,filter='',tagFilter='',fromDate='',toDate='',f
 function ensure(d){for(const k of ['journals','reviews','selfAnalysis','growthRecords','editHistory','trash'])if(!Array.isArray(d[k]))d[k]=[];}
 function fields(kind,x={}) {
  if(kind==='daily')return [
- ['date','日付','date',x.date||today()],['title','タイトル（任意）','text',x.title||''],['body','自由記述','textarea',x.body||''],
+ ['date','日付','date',String(x.date||today()).slice(0,10)],['title','タイトル（任意）','text',x.title||''],['body','自由記述','textarea',x.body||''],
  ['today','TODAY｜今日あったこと','textarea',x.today||''],['thoughts','THOUGHTS｜考えたこと','textarea',x.thoughts||''],
  ['feelings','FEELINGS｜感じたこと','textarea',x.feelings||''],['discoveries','DISCOVERIES｜気づき・発見','textarea',x.discoveries||''],
  ['gratitude','GRATITUDE｜感謝したこと','textarea',x.gratitude||''],['tomorrow','TOMORROW｜明日に向けて','textarea',x.tomorrow||''],
@@ -68,6 +68,7 @@ if(old)Object.assign(old,item);else arr().push(item);if(!old)editingId=item.id;
 if(final){d.editHistory=d.editHistory||[];d.editHistory.push({id:uid(),type:'JOURNAL_'+active.toUpperCase(),recordId:item.id,title:item.title||item.body?.slice(0,40)||kinds[active].ja,action:old&&old.status!=='draft'?'updated':'created',at:new Date().toISOString()});}
 if(save()){formState='saved';const s=document.getElementById('j-save-state');if(s)s.textContent=final?'保存済み':'自動保存済み';if(final){editingId=null;go('journal');}}else{formState='error';const s=document.getElementById('j-save-state');if(s)s.textContent='保存エラー · 入力内容は保持中';}
 };
+document.querySelectorAll('.navbtn,[data-go]').forEach(b=>b.addEventListener('click',()=>{clearTimeout(saveTimer);saveRecord(false);},{capture:true}));
 document.querySelectorAll('#app input,#app textarea,#app select').forEach(el=>{if(el.id.startsWith('j-')&&!['j-search','j-from','j-to','j-fav-filter','j-tag-filter'].includes(el.id)){el.addEventListener('input',()=>{formState='typing';const s=document.getElementById('j-save-state');if(s)s.textContent='保存中…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveRecord(false),700);});el.addEventListener('change',()=>{clearTimeout(saveTimer);saveRecord(false);});}});
 document.getElementById('j-save')?.addEventListener('click',()=>{clearTimeout(saveTimer);saveRecord(true);});
 document.getElementById('j-cancel')?.addEventListener('click',()=>{clearTimeout(saveTimer);editingId=null;formState='idle';go('journal');});
