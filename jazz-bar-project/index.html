@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#211d1b">
+<meta name="description" content="JAZZ BAR PROJECT — Personal business design system.">
+<link rel="stylesheet" href="./styles.css">
+<title>JAZZ BAR PROJECT</title>
+</head>
+<body>
+<div class="app-shell">
+<header class="topbar">
+  <button class="menu-button" id="menuOpen" aria-label="メニュー">☰</button>
+  <a class="wordmark" href="#" id="homeLink">JAZZ BAR <span>PROJECT</span></a>
+  <div class="top-actions"><button class="round-button" id="backupButton" title="バックアップ">↓</button></div>
+</header>
+<div class="scrim" id="scrim"></div>
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-head"><div class="side-logo">JBP<span>.</span></div><button class="round-button" id="menuClose" aria-label="閉じる">×</button></div>
+  <p class="side-caption">PERSONAL BUSINESS DESIGN</p>
+  <nav id="navigation"></nav>
+  <div class="sidebar-foot">ONE PERSON · ONE BAR</div>
+</aside>
+<main id="main" tabindex="-1"></main>
+<footer class="save-state" id="saveState" aria-live="polite">LOCAL PROJECT</footer>
+</div>
+<input type="file" id="restoreInput" accept="application/json" hidden>
+<script src="./app.js"></script>
+</body>
+</html>
