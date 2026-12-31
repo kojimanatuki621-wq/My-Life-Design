@@ -13,7 +13,7 @@ application snapshot loaded from the legacy localStorage store.
 ## Scope
 
 The inspector checks:
-- Duplicate or missing entity IDs within each individual legacy collection.
+- Duplicate or missing entity IDs within each individual legacy collection, including the trash snapshot collection.
 - Milestones referencing a missing goal.
 - Plans referencing a missing goal or parent plan.
 - Self-parenting, incompatible plan hierarchy periods, and plan hierarchy cycles.
@@ -32,7 +32,7 @@ localStorage, IndexedDB, or application state.
   references in historical habit records are not treated as errors.
 - Activity and edit history are audit-like records and are not required to
   resolve to a currently active entity.
-- Trash entries intentionally contain snapshots of deleted entities.
+- Trash entries intentionally contain snapshots of deleted entities. The inspector checks their own IDs and collection shape, but does not compare their copied content against active records.
 - Goal history and other historical snapshots are not automatically treated as
   broken references.
 - Media existence and binary integrity are not checked by this inspector.
