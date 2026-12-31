@@ -1,0 +1,54 @@
+# Legacy application data integrity inspection
+
+The current UI stores its primary application snapshot under the legacy
+`my-life-design-v1` localStorage key. Media blobs are stored separately in
+IndexedDB database `mld-media-v1`. The newer Core database uses its own
+IndexedDB schema and is not yet the active persistence layer for the UI.
+
+To avoid reporting a clean but empty Core database, the Settings > Data
+Management > Data Integrity screen currently uses
+`LegacyDataIntegrityService.inspect(data)` against the live in-memory
+application snapshot loaded from the legacy localStorage store.
+
+## Scope
+
+The inspector checks:
+- Duplicate or missing entity IDs within each individual legacy collection.
+- Milestones referencing a missing goal.
+- Plans referencing a missing goal or parent plan.
+- Self-parenting, incompatible plan hierarchy periods, and plan hierarchy cycles.
+- Multiple habit-day records for the same habit/date pair.
+- Duplicate tags on collection items.
+
+The report includes the inspected collection counts, timestamp, severity
+summary, findings, and `readOnly: true`. The inspector never writes to
+localStorage, IndexedDB, or application state.
+
+## Intentional exclusions
+
+- Habit records are retained when a habit is deleted, so missing habit
+  references in historical habit records are not treated as errors.
+- Activity and edit history are audit-like records and are not required to
+  resolve to a currently active entity.
+- Trash entries intentionally contain snapshots of deleted entities.
+- Goal history and other historical snapshots are not automatically treated as
+  broken references.
+- Media existence and binary integrity are not checked by this inspector.
+
+## Repair boundary
+
+This legacy inspector is report-only. It does not generate executable repair
+operations and it never modifies the current application snapshot. Any repair
+workflow must be designed separately, show the proposed changes, require
+explicit confirmation, and preserve a recoverable backup.
+
+The newer Core `DataIntegrityService` remains available for the future
+Core-backed persistence layer. It must not be connected to the current UI as
+the sole source of truth until the application modules have migrated to that
+storage layer.
+
+## Tests
+
+Run `npm test`. Unit tests cover duplicate IDs, missing references, plan
+cycles, duplicate habit-day records, duplicate collection tags, intentional
+historical habit records, and invalid input snapshots.
