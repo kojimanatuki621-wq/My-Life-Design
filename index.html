@@ -89,7 +89,7 @@ let data=fresh(), ready=false, db=null, timer=null, statusTimer=null, page='home
 const status=(s)=>{const el=$('saveStatus');el.textContent=s;el.classList.add('show');clearTimeout(statusTimer);if(/^保存済み/.test(s)||/COMPLETE|EXPORTED|新しいデータ|データ読み込み完了/.test(s))statusTimer=setTimeout(()=>{if(el.textContent===s)el.classList.remove('show');},2200);};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateKey=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
-function openDB(){return new Promise((resolve,reject)=>{if(!('indexedDB'in window)){resolve(null);return;}const req=indexedDB.open(DB_NAME,2);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(DB_STORE))d.createObjectStore(DB_STORE,{keyPath:'id'});if(!d.objectStoreNames.contains(JOURNAL_STORE))d.createObjectStore(JOURNAL_STORE,{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+function openDB(){return new Promise((resolve,reject)=>{if(!('indexedDB'in window)){resolve(null);return;}const req=indexedDB.open(DB_NAME,2);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(DB_STORE))d.createObjectStore(DB_STORE,{keyPath:'id'});if(!d.objectStoreNames.contains(JOURNAL_STORE))d.createObjectStore(JOURNAL_STORE,{keyPath:'id'});};req.onsuccess=()=>{const opened=req.result;opened.onversionchange=()=>opened.close();resolve(opened);};req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('別のタブで旧バージョンのMY LIFE DESIGNが開いています。ほかのタブを閉じてから再読み込みしてください。'));});}
 
 function applyPersonalChecklistSeed(){
  if(data.personalChecklistSeedVersion>=1)return false;
