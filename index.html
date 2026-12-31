@@ -80,7 +80,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 <script src="./legacy-backup-restore.js?v=2"></script>
 <script>
 (()=>{'use strict';
-const KEY='my-life-design-v1', VERSION=2, DB_NAME='mld-media-v1', DB_STORE='media', JOURNAL_STORE='restoreJournal';
+const KEY='my-life-design-v1', VERSION=2, DB_NAME='mld-media-v1', DB_STORE='media', JOURNAL_STORE='restoreJournal', INTEGRITY_REPAIR_JOURNAL=KEY+'.integrity-repair-journal';
 const $=id=>document.getElementById(id);
 const uid=()=>globalThis.crypto?.randomUUID?.()||`mld-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const iso=()=>new Date().toISOString();
@@ -232,7 +232,7 @@ function applyPersonalChecklistSeed(){
 }
 
 function migrate(old){const base=fresh();if(!old||typeof old!=='object')return base;const merged={...base,...old,schemaVersion:VERSION};if(merged.profile?.welcomeMessage==='A little progress, every day.')merged.profile.welcomeMessage='毎日、少しずつ前へ。';merged.profile={...base.profile,...(old.profile||{})};merged.settings={...base.settings,...(old.settings||{})};merged.rewards={...base.rewards,...(old.rewards||{})};for(const k of Object.keys(base)){if(Array.isArray(base[k])&&!Array.isArray(merged[k]))merged[k]=[];}if(!merged.philosophy||typeof merged.philosophy!=='object')merged.philosophy=base.philosophy;return merged;}
-async function load(){try{db=await openDB();await recoverPendingRestore();const raw=localStorage.getItem(KEY);if(raw===null){data=fresh();applyPersonalChecklistSeed();const serialized=JSON.stringify(data);localStorage.setItem(KEY,serialized);if(localStorage.getItem(KEY)!==serialized)throw Error('初期データの保存確認に失敗しました。');ready=true;status('新しいデータ · 個人チェックリスト登録済み');return;}const parsed=JSON.parse(raw);if(!parsed||typeof parsed!=='object'||!Number.isInteger(parsed.schemaVersion))throw Error('保存データの形式を確認できません。');if(parsed.schemaVersion>VERSION)throw Error('このデータは新しいアプリ版で作成されています。');const backupRaw=raw;data=migrate(parsed);const seeded=applyPersonalChecklistSeed();if(parsed.schemaVersion!==VERSION||seeded){localStorage.setItem(KEY+'.migration-backup',backupRaw);const serialized=JSON.stringify(data);localStorage.setItem(KEY,serialized);if(localStorage.getItem(KEY)!==serialized)throw Error('移行後の確認に失敗しました。');}ready=true;status(seeded?'個人チェックリスト登録済み':'データ読み込み完了');}catch(e){ready=false;status('読み込みエラー · 元のデータは保持されています');$('app').innerHTML=`<div class="notice"><b>データを安全に読み込めませんでした。</b><p>${esc(e.message)}</p>既存データは初期化・上書きしていません。バックアップからの復旧を検討してください。</div>`;}}
+async function load(){try{db=await openDB();await recoverPendingRestore();if(window.LegacyDataIntegrityService)await window.LegacyDataIntegrityService.recoverPendingRepair({readJournal:()=>{const raw=localStorage.getItem(INTEGRITY_REPAIR_JOURNAL);return raw?JSON.parse(raw):null;},writeSnapshot:raw=>{localStorage.setItem(KEY,raw);if(localStorage.getItem(KEY)!==raw)throw Error('修復前データの復元確認に失敗しました。');},clearJournal:()=>localStorage.removeItem(INTEGRITY_REPAIR_JOURNAL)});const raw=localStorage.getItem(KEY);if(raw===null){data=fresh();applyPersonalChecklistSeed();const serialized=JSON.stringify(data);localStorage.setItem(KEY,serialized);if(localStorage.getItem(KEY)!==serialized)throw Error('初期データの保存確認に失敗しました。');ready=true;status('新しいデータ · 個人チェックリスト登録済み');return;}const parsed=JSON.parse(raw);if(!parsed||typeof parsed!=='object'||!Number.isInteger(parsed.schemaVersion))throw Error('保存データの形式を確認できません。');if(parsed.schemaVersion>VERSION)throw Error('このデータは新しいアプリ版で作成されています。');const backupRaw=raw;data=migrate(parsed);const seeded=applyPersonalChecklistSeed();if(parsed.schemaVersion!==VERSION||seeded){localStorage.setItem(KEY+'.migration-backup',backupRaw);const serialized=JSON.stringify(data);localStorage.setItem(KEY,serialized);if(localStorage.getItem(KEY)!==serialized)throw Error('移行後の確認に失敗しました。');}ready=true;status(seeded?'個人チェックリスト登録済み':'データ読み込み完了');}catch(e){ready=false;status('読み込みエラー · 元のデータは保持されています');$('app').innerHTML=`<div class="notice"><b>データを安全に読み込めませんでした。</b><p>${esc(e.message)}</p>既存データは初期化・上書きしていません。バックアップからの復旧を検討してください。</div>`;}}
 function saveNow(){if(!ready)return false;try{data.updatedAt=iso();const s=JSON.stringify(data);localStorage.setItem(KEY,s);if(localStorage.getItem(KEY)!==s)throw Error('read-back mismatch');status('保存済み · '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}));return true;}catch(e){status('保存エラー · 入力内容は保持されています');return false;}}
 function scheduleSave(){if(!ready)return;status('保存中…');clearTimeout(timer);timer=setTimeout(saveNow,300);}
 function idbPut(record){return new Promise((resolve,reject)=>{if(!db){reject(Error('画像保存領域を利用できません'));return;}const tx=db.transaction(DB_STORE,'readwrite');tx.objectStore(DB_STORE).put(record);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
@@ -282,9 +282,32 @@ if($('runLegacyIntegrity'))$('runLegacyIntegrity').onclick=async()=>{
    const operation=preview.operations[index];
    const classification=operation.classification==='SAFE_CANDIDATE'?'安全候補（実行前確認が必要）':'要確認（手動判断）';
    const diff=operation.before!==null&&operation.after!==null?'<p><small>変更前：</small><code>'+esc(JSON.stringify(operation.before))+'</code></p><p><small>変更後：</small><code>'+esc(JSON.stringify(operation.after))+'</code></p><p><small>整理対象：'+operation.affectedCount+'件</small></p>':'';
-   return '<article class="entry"><div class="eyebrow">'+esc(item.severity==='ERROR'?'ERROR':'WARNING')+' · '+esc(operation.category)+'</div><b>'+esc(item.message)+'</b><p>'+esc(item.sourcePath||item.entityType)+' · '+esc(item.entityId||'対象全体')+'</p><details style="margin-top:9px"><summary style="cursor:pointer;color:var(--accent);font-size:12px">対応案・修復プレビューを確認</summary><div class="notice" style="margin-top:9px"><b>'+esc(classification)+'</b><p>'+esc(operation.proposedAction)+'</p>'+diff+'<small>状態：未実行 · 自動修復：不可 · 明示的な確認が必要</small></div></details></article>';
+   const action=operation.classification==='SAFE_CANDIDATE'?'<button type="button" class="primary" data-integrity-repair="'+esc(operation.id)+'" style="margin-top:10px">内容を確認して修復</button>':'';
+   return '<article class="entry"><div class="eyebrow">'+esc(item.severity==='ERROR'?'ERROR':'WARNING')+' · '+esc(operation.category)+'</div><b>'+esc(item.message)+'</b><p>'+esc(item.sourcePath||item.entityType)+' · '+esc(item.entityId||'対象全体')+'</p><details style="margin-top:9px"><summary style="cursor:pointer;color:var(--accent);font-size:12px">対応案・修復プレビューを確認</summary><div class="notice" style="margin-top:9px"><b>'+esc(classification)+'</b><p>'+esc(operation.proposedAction)+'</p>'+diff+'<small>状態：未実行 · 明示的な確認が必要</small>'+action+'</div></details></article>';
   }).join(''):'<div class="notice" style="margin-top:12px">検査対象の範囲では、問題は検出されませんでした。</div>';
-  target.innerHTML='<div class="integrity-summary"><div class="integrity-stat"><strong>'+report.summary.total+'</strong><small>問題総数</small></div><div class="integrity-stat"><strong>'+report.summary.errors+'</strong><small>エラー</small></div><div class="integrity-stat"><strong>'+report.summary.warnings+'</strong><small>警告</small></div></div><p class="page-intro">検査日時：'+esc(stamp)+' · 対象データ：'+inspected+'件</p><div class="notice" style="margin-top:12px">修復プレビュー：'+preview.summary.total+'件 · 安全候補 '+preview.summary.safeCandidates+'件 · 要確認 '+preview.summary.reviewRequired+'件。ここではデータを変更しません。</div><div class="eyebrow" style="margin-top:18px">INSPECTION FINDINGS</div>'+findings;
+  target.innerHTML='<div class="integrity-summary"><div class="integrity-stat"><strong>'+report.summary.total+'</strong><small>問題総数</small></div><div class="integrity-stat"><strong>'+report.summary.errors+'</strong><small>エラー</small></div><div class="integrity-stat"><strong>'+report.summary.warnings+'</strong><small>警告</small></div></div><p class="page-intro">検査日時：'+esc(stamp)+' · 対象データ：'+inspected+'件</p><div class="notice" style="margin-top:12px">修復プレビュー：'+preview.summary.total+'件 · 安全候補 '+preview.summary.safeCandidates+'件 · 要確認 '+preview.summary.reviewRequired+'件。安全候補は個別確認後に修復できます。</div><div class="eyebrow" style="margin-top:18px">INSPECTION FINDINGS</div>'+findings;
+  target.querySelectorAll('[data-integrity-repair]').forEach(repairButton=>repairButton.onclick=async()=>{
+   const operation=preview.operations.find(item=>item.id===repairButton.dataset.integrityRepair);
+   if(!operation||operation.classification!=='SAFE_CANDIDATE')return;
+   const message='次の内容だけを修復します。\\n\\n変更前：'+JSON.stringify(operation.before)+'\\n変更後：'+JSON.stringify(operation.after)+'\\n\\n実行してもよいですか？修復前のデータは復旧用に一時保存します。';
+   if(!confirm(message))return;
+   repairButton.disabled=true;
+   try{
+    if(timer){clearTimeout(timer);timer=null;}
+    if(!saveNow())throw new Error('現在のデータを保存できないため、修復を中止しました。');
+    const result=await window.LegacyDataIntegrityService.executeRepairPreview(preview,operation.id,{
+     readSnapshot:()=>{const raw=localStorage.getItem(KEY);return raw?JSON.parse(raw):null;},
+     writeSnapshot:raw=>{localStorage.setItem(KEY,raw);if(localStorage.getItem(KEY)!==raw)throw Error('保存データの確認に失敗しました。');},
+     writeJournal:journal=>{const raw=JSON.stringify(journal);localStorage.setItem(INTEGRITY_REPAIR_JOURNAL,raw);if(localStorage.getItem(INTEGRITY_REPAIR_JOURNAL)!==raw)throw Error('復旧ジャーナルを保存できませんでした。');},
+     readJournal:()=>{const raw=localStorage.getItem(INTEGRITY_REPAIR_JOURNAL);return raw?JSON.parse(raw):null;},
+     clearJournal:()=>localStorage.removeItem(INTEGRITY_REPAIR_JOURNAL)
+    });
+    data=result.snapshot;
+    status('DATA REPAIR COMPLETE');
+    alert('修復が完了し、保存内容も確認できました。');
+    $('runLegacyIntegrity')?.click();
+   }catch(error){alert('修復できませんでした。\\n'+error.message);repairButton.disabled=false;}
+  });
  }catch(error){target.innerHTML='<div class="notice">検査に失敗しました：'+esc(error.message)+'</div>';}
  finally{button.disabled=false;}
 };
