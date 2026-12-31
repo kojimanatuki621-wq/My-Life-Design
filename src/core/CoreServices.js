@@ -3,6 +3,7 @@ import { RelationService } from "./relations/RelationService.js";
 import { HistoryService } from "./history/HistoryService.js";
 import { ProjectService } from "./projects/ProjectService.js";
 import { ProjectProgressService } from "./projects/ProjectProgressService.js";
+import { ProjectQueryService } from "./projects/ProjectQueryService.js";
 
 export class CoreServices {
   constructor({ databaseManager, clock, idFactory } = {}) {
@@ -15,6 +16,7 @@ export class CoreServices {
     this.history = new HistoryService({ databaseManager });
     this.projects = new ProjectService(shared);
     this.projectProgress = new ProjectProgressService({ databaseManager });
+    this.projectQueries = new ProjectQueryService({ databaseManager });
     Object.freeze(this);
   }
 }
