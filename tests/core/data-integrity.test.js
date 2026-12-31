@@ -42,3 +42,24 @@ test("integrity inspection reports a clean database without modifying it", async
   const report = await new DataIntegrityService({ databaseManager: { database } }).inspect();
   assert.deepEqual(report.summary, { total: 0, errors: 0, warnings: 0 });
 });
+
+
+test("repair planning is preview-only and requires confirmation for every proposed operation", async () => {
+  const database = databaseWith({
+    records: [{ id: "r1", tags: ["music", "music"], projectIds: ["missing"] }],
+    projects: [],
+    relations: [],
+    attachments: []
+  });
+  const service = new DataIntegrityService({ databaseManager: { database } });
+  const report = await service.inspect();
+  const plan = service.createRepairPlan(report);
+  assert.equal(plan.readOnly, true);
+  assert.equal(plan.executed, false);
+  assert.equal(plan.summary.total, 2);
+  assert.equal(plan.summary.safeCandidates, 1);
+  assert.equal(plan.summary.reviewRequired, 1);
+  assert.ok(plan.operations.every((operation) => operation.requiresConfirmation));
+  assert.ok(plan.operations.every((operation) => operation.executable === false));
+  assert.throws(() => service.createRepairPlan({ findings: [] }), /valid read-only/);
+});
