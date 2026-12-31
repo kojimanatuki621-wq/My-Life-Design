@@ -6,10 +6,27 @@ Status: IN DEVELOPMENT
 
 - `AppLifecycle`: coordinates one-time startup hooks and exposes lifecycle state.
 - `EventBus`: provides in-process, named-event communication between modules.
+- `ModuleRegistry`: validates module registration, resolves dependencies,
+  initializes and starts modules in dependency order, and stops them in reverse.
 - `AppError`: normalizes application errors with a stable code and severity.
 - `ErrorHandler`: reports normalized errors through an injectable reporter.
 
-## Boundaries
+## Module contract
+
+A module definition contains a unique `id`, optional `dependencies` (module ids),
+and optional async hooks: `init(context)`, `start(context)`,
+`stop(context)`, and `dispose(context)`.
+
+- Missing dependencies and circular dependencies are rejected.
+- Registration closes when initialization begins.
+- Initialization and startup follow dependency order.
+- Stop and rollback follow reverse initialization order.
+- If initialization or startup fails, initialized modules are disposed in reverse
+  order and the original error is preserved.
+- A failed registry is not restarted in place; construct a fresh registry after
+  resolving the cause.
+
+## Boundaries and limitations
 
 - Core services do not access browser storage directly.
 - Feature modules must not depend on one another directly; shared events and
@@ -17,8 +34,8 @@ Status: IN DEVELOPMENT
 - The event bus is synchronous. Subscribers should keep handlers short and
   schedule expensive work separately.
 - Event payloads are shared references and must be treated as read-only.
-- Event listener exceptions are collected and returned by `emit`; they do not
-  prevent remaining listeners from running.
+- Listener exceptions are collected and returned by `emit`; they do not prevent
+  remaining listeners from running.
 - Error reporting is console-only for this first slice. Persistent error logs
   belong to the later database/history implementation.
 
