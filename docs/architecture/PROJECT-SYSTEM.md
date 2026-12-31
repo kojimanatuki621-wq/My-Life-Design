@@ -20,3 +20,12 @@ Projects are first-class containers for organizing work across multiple canonica
 
 ## Current scope
 This is the foundational project model and service. Record membership management, automatic progress calculation, project dashboards, and UI are subsequent stages.
+
+
+## Record membership
+
+Projects and records are connected through the canonical `record.projectIds` array. A record may belong to multiple projects; membership is not duplicated as separate record copies.
+
+`ProjectService.addRecord(projectId, recordId, options)` and `removeRecord(projectId, recordId, options)` update the record and project versions and append both record-targeted and project-targeted HISTORY events in one IndexedDB transaction. Both operations support `expectedProjectVersion` and `expectedRecordVersion` to prevent stale writes.
+
+Only active projects and active records can be newly assigned. Duplicate additions and removals of non-members are rejected. Removing a membership does not delete the record or affect its other project memberships.
