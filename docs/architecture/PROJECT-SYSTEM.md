@@ -22,6 +22,9 @@ Projects are first-class containers for organizing work across multiple canonica
 - Child projects retain their `parentId` when a parent is archived or trashed. The hierarchy remains recoverable, and the parent can be restored without rebuilding the tree.
 - Restoring a nested project verifies its entire ancestor chain. Restoration is rejected while any ancestor is trashed; restore the ancestor first. Archived ancestors are allowed, matching the existing hierarchy rules for project creation and movement.
 - Because records can belong to multiple projects, changing a project's lifecycle must never change the lifecycle of its member records. Record archive/trash/restore remains an independent record-level operation.
+- Record archive/trash/restore likewise changes only the record. Its `projectIds` memberships are preserved, and restoring a record does not require every linked project to be active.
+- Membership visibility is filtered by the record's lifecycle state, independently of the project's lifecycle. Default project record queries show ACTIVE records; explicit lifecycle filters can inspect archived or trashed records. A record restored while a linked project remains trashed is still visible from any other active project it belongs to, and its relationship to the trashed project remains recoverable.
+- Restoring the linked project later makes the preserved membership available through the normal active-project workflow. Neither side's lifecycle transition increments or rewrites the other side's version or HISTORY.
 
 ## Current scope
 This is the foundational project model and service. Project membership and automatic progress calculation are implemented; project dashboards and UI remain subsequent stages.
