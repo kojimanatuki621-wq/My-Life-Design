@@ -6,6 +6,51 @@ export class DataIntegrityService {
     this.database = databaseManager.database;
   }
 
+  createRepairPlan(report) {
+    if (!report || report.readOnly !== true || !Array.isArray(report.findings)) {
+      throw new TypeError("A valid read-only integrity report is required.");
+    }
+    const operations = report.findings.map((finding, index) => {
+      const safeCandidate = finding.code === "DUPLICATE_RECORD_TAG";
+      const actionByCode = {
+        DUPLICATE_RECORD_TAG: "Deduplicate tags while preserving their first-seen order.",
+        DUPLICATE_PROJECT_MEMBERSHIP: "Review membership and reconcile through ProjectService.",
+        MISSING_PROJECT_REFERENCE: "Review the orphaned membership; do not silently discard it.",
+        INVALID_PROJECT_MEMBERSHIPS: "Inspect the malformed field before changing it.",
+        MISSING_PROJECT_PARENT: "Choose a valid parent or explicitly move the project to the root.",
+        PROJECT_SELF_PARENT: "Move the project to the root or choose a different valid parent.",
+        PROJECT_HIERARCHY_CYCLE: "Review the full affected hierarchy before changing parent links.",
+        MISSING_RELATION_SOURCE: "Review and explicitly unlink the invalid relation.",
+        MISSING_RELATION_TARGET: "Review and explicitly unlink the invalid relation.",
+        RELATION_SELF_LINK: "Review and explicitly unlink the self-referencing relation.",
+        DUPLICATE_RELATION: "Compare both relations and explicitly choose which one to retain.",
+        MISSING_ATTACHMENT_RECORD: "Review the attachment and explicitly remove the missing record reference."
+      };
+      return {
+        operationId: `repair-${index + 1}`,
+        findingCode: finding.code,
+        entityType: finding.entityType,
+        entityId: finding.entityId,
+        classification: safeCandidate ? "SAFE_CANDIDATE" : "REVIEW_REQUIRED",
+        proposedAction: actionByCode[finding.code] ?? "Investigate manually; no automatic change is proposed.",
+        requiresConfirmation: true,
+        executable: false
+      };
+    });
+    return Object.freeze({
+      generatedAt: new Date().toISOString(),
+      sourceReportAt: report.inspectedAt ?? null,
+      readOnly: true,
+      executed: false,
+      summary: {
+        total: operations.length,
+        safeCandidates: operations.filter((item) => item.classification === "SAFE_CANDIDATE").length,
+        reviewRequired: operations.filter((item) => item.classification === "REVIEW_REQUIRED").length
+      },
+      operations
+    });
+  }
+
   async inspect() {
     const stores = ["records", "projects", "relations", "attachments"];
     const snapshot = await this.database.transaction(stores, "readonly", (tx) =>
