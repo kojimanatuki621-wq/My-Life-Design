@@ -38,6 +38,7 @@ export class RelationService {
         request.onerror = () => reject(request.error ?? new Error("Unable to verify related record."));
         request.onsuccess = () => {
           if (!request.result) { reject(new Error(`Related record not found: ${id}`)); try { tx.abort(); } catch {} return; }
+          if (request.result.lifecycleState === "TRASHED") { reject(new Error(`Cannot create a relation to a trashed record: ${id}`)); try { tx.abort(); } catch {} return; }
           found();
         };
       }
