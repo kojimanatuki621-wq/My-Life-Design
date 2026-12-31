@@ -1,0 +1,12 @@
+# Browser Testing
+
+## Record System IndexedDB integration test
+
+The manual browser harness is available at `tests/browser/record-system.html`.
+
+1. Serve the repository root over HTTP(S) (ES modules and IndexedDB should not be tested from a `file://` URL).
+2. Open `/tests/browser/record-system.html` in a modern browser.
+3. Select **テストを実行** and confirm all checks pass.
+4. The harness creates a uniquely named temporary database and deletes it after the run. It does not open or modify the application's production database.
+
+The checks cover record creation and persistence, version increments, stale-write rejection, archive, trash, restore, and history entries. This is a manual browser integration test; it is not yet part of the GitHub Actions CI pipeline.
