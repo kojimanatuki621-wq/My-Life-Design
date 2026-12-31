@@ -104,6 +104,11 @@
       generatedAt: new Date().toISOString(),
       readOnly: true,
       executable: false,
+      summary: {
+        total: operations.length,
+        safeCandidates: operations.filter(item => item.classification === 'SAFE_CANDIDATE').length,
+        reviewRequired: operations.filter(item => item.classification === 'REVIEW_REQUIRED').length
+      },
       operations
     });
   }
