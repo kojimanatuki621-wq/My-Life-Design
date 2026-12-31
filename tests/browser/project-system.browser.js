@@ -80,6 +80,61 @@ export async function runProjectSystemBrowserTests() {
     check("project membership changes are recorded in HISTORY", projectMembershipHistory.some((item) => item.action === "PROJECT_RECORD_ADDED") &&
       projectMembershipHistory.some((item) => item.action === "PROJECT_RECORD_REMOVED"));
 
+    const bulkProject = await services.projects.create({ name: "Bulk membership project" }, { source: "BROWSER_TEST" });
+    const bulkA = await services.records.create({ type: "note", title: "Bulk A" }, { source: "BROWSER_TEST" });
+    const bulkB = await services.records.create({ type: "note", title: "Bulk B" }, { source: "BROWSER_TEST" });
+    const bulkC = await services.records.create({ type: "note", title: "Bulk C" }, { source: "BROWSER_TEST" });
+    const bulkAdded = await services.projects.addRecords(bulkProject.id, [bulkA.id, bulkB.id], {
+      expectedProjectVersion: 1,
+      expectedRecordVersions: { [bulkA.id]: 1, [bulkB.id]: 1 },
+      source: "BROWSER_TEST"
+    });
+    check("bulk add updates every record and increments the project version once",
+      bulkAdded.project.version === 2 && bulkAdded.records.length === 2 &&
+      bulkAdded.records.every((item) => item.projectIds.includes(bulkProject.id) && item.version === 2));
+
+    let bulkAddRejected = false;
+    try {
+      await services.projects.addRecords(bulkProject.id, [bulkC.id, bulkA.id], {
+        expectedProjectVersion: 2,
+        expectedRecordVersions: { [bulkC.id]: 1, [bulkA.id]: 2 },
+        source: "BROWSER_TEST"
+      });
+    } catch { bulkAddRejected = true; }
+    check("bulk add failure leaves every record and the project unchanged",
+      bulkAddRejected && !(await services.records.get(bulkC.id)).projectIds.includes(bulkProject.id) &&
+      (await services.projects.get(bulkProject.id)).version === 2);
+
+    let duplicateBulkIdRejected = false;
+    try {
+      await services.projects.addRecords(bulkProject.id, [bulkC.id, bulkC.id]);
+    } catch (error) { duplicateBulkIdRejected = /duplicates/.test(error.message); }
+    check("bulk membership rejects duplicate record ids", duplicateBulkIdRejected);
+
+    const bulkRemoved = await services.projects.removeRecords(bulkProject.id, [bulkA.id, bulkB.id], {
+      expectedProjectVersion: 2,
+      expectedRecordVersions: { [bulkA.id]: 2, [bulkB.id]: 2 },
+      source: "BROWSER_TEST"
+    });
+    check("bulk remove updates every record and increments the project version once",
+      bulkRemoved.project.version === 3 && bulkRemoved.records.every((item) => !item.projectIds.includes(bulkProject.id)));
+
+    let bulkRemoveRejected = false;
+    try {
+      await services.projects.removeRecords(bulkProject.id, [bulkA.id, bulkC.id], {
+        expectedProjectVersion: 3,
+        expectedRecordVersions: { [bulkA.id]: 3, [bulkC.id]: 1 },
+        source: "BROWSER_TEST"
+      });
+    } catch { bulkRemoveRejected = true; }
+    check("bulk remove failure does not partially remove valid memberships",
+      bulkRemoveRejected && (await services.projects.get(bulkProject.id)).version === 3);
+
+    const bulkProjectHistory = await services.history.forTarget(bulkProject.id);
+    check("bulk membership writes one project HISTORY event per batch",
+      bulkProjectHistory.some((item) => item.action === "PROJECT_RECORDS_ADDED") &&
+      bulkProjectHistory.some((item) => item.action === "PROJECT_RECORDS_REMOVED"));
+
     const progressParent = await services.projects.create({ name: "Progress parent" }, { source: "BROWSER_TEST" });
     const progressChild = await services.projects.create({ name: "Progress child", parentId: progressParent.id }, { source: "BROWSER_TEST" });
     const doneRecord = await services.records.create({ type: "task", title: "Completed task", status: "COMPLETED" }, { source: "BROWSER_TEST" });
