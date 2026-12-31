@@ -253,6 +253,26 @@ export async function runProjectSystemBrowserTests() {
       restoredIndependentProject.lifecycleState === "ACTIVE" &&
       (await services.projectQueries.getRecords(independentProject.id)).some((item) => item.id === independentRecord.id));
 
+    const archivedIndependentRecord = await services.records.archive(independentRecord.id, {
+      expectedVersion: 5, source: "BROWSER_TEST"
+    });
+    const recordArchivedProjectView = await services.projectQueries.getRecords(independentProject.id);
+    const recordArchivedCounts = await services.projectQueries.getDetail(independentProject.id);
+    const restoredArchivedRecord = await services.records.restore(independentRecord.id, {
+      expectedVersion: 6, source: "BROWSER_TEST"
+    });
+    const independentRecordHistory = await services.history.forTarget(independentRecord.id);
+    check("record archive and restore preserve memberships and leave project versions unchanged",
+      archivedIndependentRecord.lifecycleState === "ARCHIVED" &&
+      recordArchivedProjectView.length === 0 &&
+      recordArchivedCounts.recordCounts.ARCHIVED === 1 &&
+      restoredArchivedRecord.lifecycleState === "ACTIVE" &&
+      restoredArchivedRecord.projectIds.includes(independentProject.id) &&
+      restoredArchivedRecord.projectIds.includes(sharedActiveProject.id) &&
+      (await services.projects.get(independentProject.id)).version === 4 &&
+      independentRecordHistory.some((item) => item.action === "RECORD_ARCHIVED") &&
+      independentRecordHistory.some((item) => item.action === "RECORD_RESTORED"));
+
     const restoreParent = await services.projects.create({ name: "Restore dependency parent" }, { source: "BROWSER_TEST" });
     const restoreChild = await services.projects.create({ name: "Restore dependency child", parentId: restoreParent.id }, { source: "BROWSER_TEST" });
     await services.projects.trash(restoreParent.id, { expectedVersion: 1, source: "BROWSER_TEST" });
