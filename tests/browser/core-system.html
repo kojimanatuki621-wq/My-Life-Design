@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MY LIFE DESIGN — Core System Browser Tests</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 760px; margin: 40px auto; padding: 0 20px; line-height: 1.6; }
+    button { padding: 10px 16px; border: 0; border-radius: 8px; cursor: pointer; font: inherit; }
+    pre { padding: 16px; overflow: auto; border-radius: 10px; background: color-mix(in srgb, CanvasText 8%, Canvas); white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>CORE SYSTEM — Browser Integration Tests</h1>
+  <p>RECORD・RELATION・HISTORYの連携をブラウザ標準のIndexedDBで検証します。テスト専用の一時データベースを使用し、アプリ本体のデータは変更しません。</p>
+  <button id="run" type="button">テストを実行</button>
+  <pre id="output" aria-live="polite">未実行</pre>
+  <script type="module">
+    import { runCoreSystemBrowserTests } from "./core-system.browser.js";
+    const button = document.querySelector("#run");
+    const output = document.querySelector("#output");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      output.textContent = "実行中…";
+      try {
+        const result = await runCoreSystemBrowserTests();
+        output.textContent = `成功: ${result.passed} / 失敗: ${result.failed}\n\n` + result.results.map((item) => `${item.status}  ${item.name}`).join("\n");
+      } catch (error) {
+        output.textContent = `テスト失敗\n${error.stack ?? error.message}`;
+      } finally { button.disabled = false; }
+    });
+  </script>
+</body>
+</html>
