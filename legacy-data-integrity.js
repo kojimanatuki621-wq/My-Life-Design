@@ -5,7 +5,7 @@
   const COLLECTIONS = [
     'goals', 'milestones', 'plans', 'habits', 'habitRecords', 'tasks',
     'journals', 'reviews', 'selfAnalysis', 'growthRecords', 'collection',
-    'activityHistory', 'editHistory', 'goalHistory'
+    'activityHistory', 'editHistory', 'goalHistory', 'trash'
   ];
   const NESTED_COLLECTIONS = [
     ['philosophy', 'values'], ['philosophy', 'valueHistory'], ['philosophy', 'conflicts'],
