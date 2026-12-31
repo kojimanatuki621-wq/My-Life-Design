@@ -1,5 +1,6 @@
 import { createProject, generateProjectId } from "./Project.js";
 import { ProjectValidator } from "./ProjectValidator.js";
+import { RecordValidator } from "../records/RecordValidator.js";
 
 export class ProjectService {
   constructor({ databaseManager, clock = () => new Date().toISOString(), idFactory = generateProjectId } = {}) {
@@ -78,6 +79,66 @@ export class ProjectService {
     return updated;
   }
 
+  addRecord(projectId, recordId, options = {}) {
+    return this.#changeRecordMembership(projectId, recordId, "ADD", options);
+  }
+
+  removeRecord(projectId, recordId, options = {}) {
+    return this.#changeRecordMembership(projectId, recordId, "REMOVE", options);
+  }
+
+  async #changeRecordMembership(projectId, recordId, operation, { expectedProjectVersion, expectedRecordVersion, source = "USER", reason = "" } = {}) {
+    if (typeof projectId !== "string" || !projectId.trim() || typeof recordId !== "string" || !recordId.trim()) {
+      throw new TypeError("Project id and record id are required.");
+    }
+    const now = this.clock();
+    const action = operation === "ADD" ? "PROJECT_RECORD_ADDED" : "PROJECT_RECORD_REMOVED";
+    const recordAction = operation === "ADD" ? "RECORD_PROJECT_ADDED" : "RECORD_PROJECT_REMOVED";
+    let updatedProject;
+    let updatedRecord;
+    await this.database.transaction(["projects", "records", "history"], "readwrite", (tx) => new Promise((resolve, reject) => {
+      const projectStore = tx.objectStore("projects");
+      const recordStore = tx.objectStore("records");
+      let project;
+      let record;
+      let loaded = 0;
+      const fail = (error) => { reject(error); try { tx.abort(); } catch {} };
+      const commit = () => {
+        if (++loaded !== 2) return;
+        try {
+          if (!project) throw new Error(`Project not found: ${projectId}`);
+          if (!record) throw new Error(`Record not found: ${recordId}`);
+          if (project.lifecycleState !== "ACTIVE") throw new Error("Only active projects can change record membership.");
+          if (record.lifecycleState !== "ACTIVE") throw new Error("Only active records can be assigned to projects.");
+          assertVersion(project, expectedProjectVersion);
+          assertRecordVersion(record, expectedRecordVersion);
+          const projectIds = Array.isArray(record.projectIds) ? [...record.projectIds] : [];
+          const alreadyMember = projectIds.includes(projectId);
+          if (operation === "ADD" && alreadyMember) throw new Error("Record already belongs to this project.");
+          if (operation === "REMOVE" && !alreadyMember) throw new Error("Record does not belong to this project.");
+          updatedRecord = { ...record, projectIds: operation === "ADD" ? [...projectIds, projectId] : projectIds.filter((id) => id !== projectId), updatedAt: now, version: record.version + 1 };
+          updatedProject = { ...project, updatedAt: now, version: project.version + 1 };
+          RecordValidator.assertValid(updatedRecord);
+          ProjectValidator.assertValid(updatedProject);
+          const recordHistory = historyEntry(this.idFactory(), record.id, recordAction, now, record, updatedRecord, source, reason, "RECORD");
+          const projectHistory = historyEntry(this.idFactory(), project.id, action, now, project, updatedProject, source, reason, "PROJECT");
+          recordStore.put(updatedRecord);
+          projectStore.put(updatedProject);
+          tx.objectStore("history").add(recordHistory);
+          tx.objectStore("history").add(projectHistory);
+          resolve();
+        } catch (error) { fail(error); }
+      };
+      const projectRequest = projectStore.get(projectId);
+      const recordRequest = recordStore.get(recordId);
+      projectRequest.onerror = () => fail(projectRequest.error ?? new Error("Unable to read project."));
+      recordRequest.onerror = () => fail(recordRequest.error ?? new Error("Unable to read record."));
+      projectRequest.onsuccess = () => { project = projectRequest.result; commit(); };
+      recordRequest.onsuccess = () => { record = recordRequest.result; commit(); };
+    }));
+    return { project: updatedProject, record: updatedRecord };
+  }
+
   archive(id, options = {}) { return this.#setLifecycle(id, "ARCHIVED", "PROJECT_ARCHIVED", options); }
   trash(id, options = {}) { return this.#setLifecycle(id, "TRASHED", "PROJECT_TRASHED", options); }
   restore(id, options = {}) { return this.#setLifecycle(id, "ACTIVE", "PROJECT_RESTORED", options); }
@@ -129,9 +190,16 @@ function assertVersion(current, expectedVersion) {
     throw error;
   }
 }
-function historyEntry(id, targetId, action, createdAt, before, after, source, reason) {
+function assertRecordVersion(current, expectedVersion) {
+  if (expectedVersion !== undefined && current.version !== expectedVersion) {
+    const error = new Error("Record was changed elsewhere. Reload it before saving.");
+    error.name = "RecordConflictError";
+    throw error;
+  }
+}
+function historyEntry(id, targetId, action, createdAt, before, after, source, reason, targetType = "PROJECT") {
   const changedFields = before && after
     ? [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
     : Object.keys(after ?? {});
-  return { id, targetId, targetType: "PROJECT", action, createdAt, before: before ?? null, after: after ?? null, changedFields, source, reason };
+  return { id, targetId, targetType, action, createdAt, before: before ?? null, after: after ?? null, changedFields, source, reason };
 }
