@@ -45,6 +45,99 @@
     TRASH_ACTIVE_DUPLICATE: { category: 'ゴミ箱と現役データの重複', action: '削除済みスナップショットと現役データを比較し、意図した復元・再作成か確認する。自動削除しない。' }
   });
 
+  const REPAIR_JOURNAL_ID = 'active-integrity-repair';
+
+  function isValidRepairJournal(journal) {
+    if (!journal || journal.id !== REPAIR_JOURNAL_ID || journal.phase !== 'PREPARED' ||
+        typeof journal.previousSnapshot !== 'string' || typeof journal.nextSnapshot !== 'string') return false;
+    try {
+      const previous = JSON.parse(journal.previousSnapshot);
+      const next = JSON.parse(journal.nextSnapshot);
+      return previous && typeof previous === 'object' && !Array.isArray(previous) &&
+        next && typeof next === 'object' && !Array.isArray(next);
+    } catch { return false; }
+  }
+
+  async function recoverPendingRepair(adapters) {
+    if (typeof adapters?.readJournal !== 'function' ||
+        typeof adapters?.writeSnapshot !== 'function' ||
+        typeof adapters?.clearJournal !== 'function') {
+      throw new TypeError('Repair recovery adapters are required.');
+    }
+    const journal = await adapters.readJournal();
+    if (journal == null) return { recovered: false, reason: 'no-journal' };
+    if (!isValidRepairJournal(journal)) {
+      throw new Error('修復ジャーナルが不正です。元データを推測で変更せず、起動を停止してください。');
+    }
+    await adapters.writeSnapshot(journal.previousSnapshot);
+    await adapters.clearJournal();
+    return { recovered: true, action: 'rolled-back' };
+  }
+
+  async function executeRepairPreview(preview, operationId, adapters) {
+    if (!preview || preview.scope !== 'LEGACY_APPLICATION_DATA' ||
+        preview.readOnly !== true || preview.executable !== false ||
+        !Array.isArray(preview.operations)) {
+      throw new TypeError('A valid, read-only repair preview is required.');
+    }
+    const operation = preview.operations.find(item => item.id === operationId);
+    if (!operation) throw new Error('指定された修復候補が見つかりません。');
+    if (operation.classification !== 'SAFE_CANDIDATE' ||
+        operation.findingCode !== 'DUPLICATE_COLLECTION_TAG' ||
+        operation.entityType !== 'COLLECTION' ||
+        operation.sourcePath !== 'collection' ||
+        !Array.isArray(operation.before) || !Array.isArray(operation.after) ||
+        !operation.before.every(tag => typeof tag === 'string') ||
+        !operation.after.every(tag => typeof tag === 'string') ||
+        JSON.stringify(operation.after) !== JSON.stringify([...new Set(operation.before)]) ||
+        operation.affectedCount !== operation.before.length - operation.after.length ||
+        operation.affectedCount <= 0) {
+      throw new Error('この項目は自動修復の対象外です。手動確認してください。');
+    }
+    for (const name of ['readSnapshot','writeSnapshot','writeJournal','readJournal','clearJournal']) {
+      if (typeof adapters?.[name] !== 'function') throw new TypeError(name + ' adapter is required.');
+    }
+    if (await adapters.readJournal()) {
+      throw new Error('未完了の修復ジャーナルがあります。先に復旧を行ってください。');
+    }
+    const current = await adapters.readSnapshot();
+    if (!current || !Array.isArray(current.collection)) throw new Error('現在の保存データを確認できません。');
+    const matches = current.collection.filter(item => item && item.id === operation.entityId);
+    if (matches.length !== 1 || !Array.isArray(matches[0].tags) ||
+        JSON.stringify(matches[0].tags) !== JSON.stringify(operation.before)) {
+      throw new Error('検査後に対象データが変更されています。再検査してからやり直してください。');
+    }
+
+    const previousSnapshot = JSON.stringify(current);
+    const next = JSON.parse(previousSnapshot);
+    const target = next.collection.find(item => item && item.id === operation.entityId);
+    target.tags = [...operation.after];
+    const nextSnapshot = JSON.stringify(next);
+    const journal = {
+      id: REPAIR_JOURNAL_ID, phase: 'PREPARED',
+      operationId, previousSnapshot, nextSnapshot,
+      createdAt: new Date().toISOString()
+    };
+    await adapters.writeJournal(journal);
+    try {
+      await adapters.writeSnapshot(nextSnapshot);
+      const saved = await adapters.readSnapshot();
+      if (JSON.stringify(saved) !== nextSnapshot) throw new Error('修復後データの読み戻し確認に失敗しました。');
+      await adapters.clearJournal();
+      return { repaired: true, operationId, snapshot: saved };
+    } catch (error) {
+      try {
+        await adapters.writeSnapshot(previousSnapshot);
+        const restored = await adapters.readSnapshot();
+        if (JSON.stringify(restored) !== previousSnapshot) throw new Error('復元後データの読み戻し確認に失敗しました。');
+        await adapters.clearJournal();
+      } catch (rollbackError) {
+        throw new Error('修復に失敗し、元データへの自動復元も確認できませんでした。修復ジャーナルを保持しています。ブラウザデータを消去しないでください。' + error.message + ' / ' + rollbackError.message);
+      }
+      throw new Error('修復に失敗したため、変更前のデータへ戻しました: ' + error.message);
+    }
+  }
+
   function createRepairPreview(report, snapshot = null) {
     if (!report || report.scope !== 'LEGACY_APPLICATION_DATA' || !Array.isArray(report.findings)) {
       throw new TypeError('A legacy integrity report is required.');
@@ -307,5 +400,5 @@
     });
   }
 
-  window.LegacyDataIntegrityService = Object.freeze({ inspect, createRepairPreview });
+  window.LegacyDataIntegrityService = Object.freeze({ inspect, createRepairPreview, executeRepairPreview, recoverPendingRepair });
 })();
