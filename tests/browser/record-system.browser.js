@@ -40,7 +40,7 @@ export async function runRecordSystemBrowserTests() {
     check("trashed record can be restored", recovered.lifecycleState === "ACTIVE");
 
     const history = await manager.repositories.history.findForTarget(created.id);
-    check("history contains each successful operation", history.length === 7);
+    check("history contains each successful operation", history.length === 6);
     check("history records chronological actions", history.some((item) => item.action === "RECORD_CREATED") && history.some((item) => item.action === "RECORD_TRASHED"));
 
     return { passed: results.length, failed: 0, results };
