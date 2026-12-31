@@ -107,15 +107,17 @@ export class ProjectService {
     return updated;
   }
 
-  #verifyParentChain(store, parentId, projectId, onValid, reject) {
+  #verifyParentChain(store, parentId, projectId, onValid, reject, visited = new Set()) {
     if (!parentId) return onValid();
+    if (visited.has(parentId)) return reject(new Error("Existing project hierarchy contains a cycle."));
+    visited.add(parentId);
     const request = store.get(parentId);
     request.onerror = () => reject(request.error ?? new Error("Unable to verify parent project."));
     request.onsuccess = () => {
       const parent = request.result;
       if (!parent || parent.lifecycleState === "TRASHED") return reject(new Error("Parent project does not exist or is trashed."));
       if (parent.id === projectId) return reject(new Error("Project hierarchy cannot contain a cycle."));
-      this.#verifyParentChain(store, parent.parentId, projectId, onValid, reject);
+      this.#verifyParentChain(store, parent.parentId, projectId, onValid, reject, visited);
     };
   }
 }
