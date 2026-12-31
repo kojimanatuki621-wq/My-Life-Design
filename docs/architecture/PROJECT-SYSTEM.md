@@ -1,0 +1,22 @@
+# Project System
+
+## Purpose
+Projects are first-class containers for organizing work across multiple canonical records. A project is stored separately from records; record membership remains represented by each record's `projectIds` field.
+
+## Project model
+- Identity and metadata: `id`, `name`, `description`, `tags`, optional `color`, `favorite`.
+- Hierarchy: nullable `parentId`; a project may have one parent.
+- Workflow status: `NOT_STARTED`, `IN_PROGRESS`, `ON_HOLD`, `COMPLETED`, `CANCELLED`.
+- Progress: `AUTO` or `MANUAL`; manual progress is 0–100, while automatic progress stores no manual override.
+- Lifecycle: `ACTIVE`, `ARCHIVED`, `TRASHED`, independent of workflow status.
+- Optimistic concurrency: monotonically increasing `version`.
+
+## Service guarantees
+- Create, update, archive, trash, and restore are paired with immutable HISTORY entries in the same IndexedDB transaction.
+- Parent projects must exist and cannot be trashed.
+- Self-parenting and hierarchy cycles are rejected.
+- Updates support expected-version checks.
+- Archive/trash are lifecycle states, not workflow statuses; permanent deletion is intentionally not part of this service.
+
+## Current scope
+This is the foundational project model and service. Record membership management, automatic progress calculation, project dashboards, and UI are subsequent stages.
