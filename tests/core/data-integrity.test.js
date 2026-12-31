@@ -63,3 +63,45 @@ test("repair planning is preview-only and requires confirmation for every propos
   assert.ok(plan.operations.every((operation) => operation.executable === false));
   assert.throws(() => service.createRepairPlan({ findings: [] }), /valid read-only/);
 });
+
+
+test("repair execution requires explicit confirmation and rechecks before writing through RecordService", async () => {
+  const data = {
+    records: [{ id: "r1", version: 4, tags: ["music", "music", "art"] }],
+    projects: [], relations: [], attachments: []
+  };
+  const database = {
+    transaction: async (stores, mode, callback) => {
+      assert.equal(mode, "readonly");
+      const tx = { objectStore: (name) => ({ getAll: () => {
+        const request = {};
+        queueMicrotask(() => { request.result = data[name] ?? []; request.onsuccess?.(); });
+        return request;
+      } }) };
+      return callback(tx);
+    }
+  };
+  const calls = [];
+  const recordService = {
+    get: async (id) => data.records.find((item) => item.id === id),
+    update: async (id, changes, options) => {
+      calls.push({ id, changes, options });
+      const record = data.records.find((item) => item.id === id);
+      Object.assign(record, changes, { version: record.version + 1 });
+      return record;
+    }
+  };
+  const service = new DataIntegrityService({ databaseManager: { database }, recordService });
+  const plan = service.createRepairPlan(await service.inspect());
+  const operationId = plan.operations[0].operationId;
+  const notConfirmed = await service.executeRepairPlan(plan);
+  assert.equal(notConfirmed.results[0].status, "NOT_CONFIRMED");
+  assert.equal(calls.length, 0);
+
+  const result = await service.executeRepairPlan(plan, { confirmedOperationIds: [operationId] });
+  assert.equal(result.results[0].status, "REPAIRED");
+  assert.deepEqual(data.records[0].tags, ["music", "art"]);
+  assert.equal(calls[0].options.expectedVersion, 4);
+  assert.equal(calls[0].options.source, "SYSTEM");
+  assert.equal(calls[0].options.reason.length > 0, true);
+});
