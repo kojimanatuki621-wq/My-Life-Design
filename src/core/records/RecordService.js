@@ -13,6 +13,7 @@ export class RecordService {
   }
 
   async create(input, { source = "USER", reason = "" } = {}) {
+    if (input?.projectIds?.length) throw new TypeError("Project membership must be assigned through ProjectService after record creation.");
     const now = this.clock();
     const record = createRecord(input, { id: this.idFactory(), now });
     RecordValidator.assertValid(record);
@@ -35,15 +36,14 @@ export class RecordService {
 
   async update(id, changes, { expectedVersion, source = "USER", reason = "" } = {}) {
     if (!changes || typeof changes !== "object" || Array.isArray(changes)) throw new TypeError("Record changes must be an object.");
-    const protectedFields = ["id", "createdAt", "version", "lifecycleState"];
-    if (protectedFields.some((field) => Object.hasOwn(changes, field))) throw new TypeError("Identity, creation date, version, and lifecycle state cannot be changed through update().");
+    const protectedFields = ["id", "createdAt", "version", "lifecycleState", "projectIds"];
+    if (protectedFields.some((field) => Object.hasOwn(changes, field))) throw new TypeError("Identity, creation date, version, lifecycle state, and project membership cannot be changed through update().");
     const now = this.clock();
     return this.#mutate(id, { expectedVersion, source, reason, action: "RECORD_UPDATED", now }, (current) => ({
       ...current,
       ...changes,
       data: changes.data === undefined ? current.data : cloneObject(changes.data),
       tags: changes.tags === undefined ? current.tags : [...changes.tags],
-      projectIds: changes.projectIds === undefined ? current.projectIds : [...changes.projectIds],
       updatedAt: now,
       version: current.version + 1
     }));
