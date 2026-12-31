@@ -204,6 +204,28 @@ export async function runProjectSystemBrowserTests() {
       restoredDetail.records.some((item) => item.id === lifecycleRecord.id) &&
       (await services.projects.get(lifecycleGrandchild.id)).parentId === lifecycleChild.id);
 
+    const restoreParent = await services.projects.create({ name: "Restore dependency parent" }, { source: "BROWSER_TEST" });
+    const restoreChild = await services.projects.create({ name: "Restore dependency child", parentId: restoreParent.id }, { source: "BROWSER_TEST" });
+    await services.projects.trash(restoreParent.id, { expectedVersion: 1, source: "BROWSER_TEST" });
+    await services.projects.trash(restoreChild.id, { expectedVersion: 1, source: "BROWSER_TEST" });
+    let childRestoreBlocked = false;
+    try {
+      await services.projects.restore(restoreChild.id, { expectedVersion: 2, source: "BROWSER_TEST" });
+    } catch (error) { childRestoreBlocked = /trashed/.test(error.message); }
+    check("a child project cannot be restored beneath a trashed parent",
+      childRestoreBlocked && (await services.projects.get(restoreChild.id)).lifecycleState === "TRASHED" &&
+      (await services.projects.get(restoreChild.id)).version === 2);
+    const restoredDependencyParent = await services.projects.restore(restoreParent.id, {
+      expectedVersion: 2, source: "BROWSER_TEST"
+    });
+    const restoredDependencyChild = await services.projects.restore(restoreChild.id, {
+      expectedVersion: 2, source: "BROWSER_TEST"
+    });
+    check("restoring the parent first allows the child to be restored without changing its hierarchy",
+      restoredDependencyParent.lifecycleState === "ACTIVE" &&
+      restoredDependencyChild.lifecycleState === "ACTIVE" &&
+      restoredDependencyChild.parentId === restoreParent.id);
+
     const progressParent = await services.projects.create({ name: "Progress parent" }, { source: "BROWSER_TEST" });
     const progressChild = await services.projects.create({ name: "Progress child", parentId: progressParent.id }, { source: "BROWSER_TEST" });
     const doneRecord = await services.records.create({ type: "task", title: "Completed task", status: "COMPLETED" }, { source: "BROWSER_TEST" });
