@@ -182,16 +182,20 @@ export async function runProjectSystemBrowserTests() {
       afterArchiveRecord.projectIds.includes(otherLifecycleProject.id) &&
       afterArchiveChild.lifecycleState === "ACTIVE" &&
       afterArchiveChild.parentId === lifecycleParent.id);
-    const trashedLifecycleParent = await services.projects.trash(lifecycleParent.id, {
+    const activeLifecycleParent = await services.projects.restore(lifecycleParent.id, {
       expectedVersion: 3, source: "BROWSER_TEST"
+    });
+    const trashedLifecycleParent = await services.projects.trash(lifecycleParent.id, {
+      expectedVersion: 4, source: "BROWSER_TEST"
     });
     const trashedDetail = await services.projectQueries.getDetail(lifecycleParent.id);
     check("trashing a project preserves its recoverable hierarchy and memberships",
+      activeLifecycleParent.lifecycleState === "ACTIVE" &&
       trashedLifecycleParent.lifecycleState === "TRASHED" &&
       trashedDetail.childProjects.some((item) => item.id === lifecycleChild.id) &&
       trashedDetail.records.some((item) => item.id === lifecycleRecord.id));
     const restoredLifecycleParent = await services.projects.restore(lifecycleParent.id, {
-      expectedVersion: 4, source: "BROWSER_TEST"
+      expectedVersion: 5, source: "BROWSER_TEST"
     });
     const restoredDetail = await services.projectQueries.getDetail(lifecycleParent.id);
     check("restoring a project makes its existing hierarchy and record memberships available again",
