@@ -8,8 +8,8 @@
     'activityHistory', 'editHistory', 'goalHistory'
   ];
   const NESTED_COLLECTIONS = [
-    ['philosophy', 'values'], ['philosophy', 'conflicts'],
-    ['rewards', 'catalog'], ['rewards', 'events']
+    ['philosophy', 'values'], ['philosophy', 'valueHistory'], ['philosophy', 'conflicts'],
+    ['rewards', 'catalog'], ['rewards', 'achievements'], ['rewards', 'events']
   ];
 
   function inspect(snapshot) {
@@ -70,8 +70,8 @@
     const planById = new Map(plans.filter(x => x && typeof x.id === 'string').map(x => [x.id, x]));
 
     for (const milestone of collections.milestones) {
-      if (milestone && milestone.goalId && !goalIds.has(milestone.goalId)) {
-        add('MISSING_MILESTONE_GOAL', 'MILESTONE', milestone.id, 'Milestone refers to a goal that does not exist: ' + milestone.goalId);
+      if (milestone && (!milestone.goalId || !goalIds.has(milestone.goalId))) {
+        add('MISSING_MILESTONE_GOAL', 'MILESTONE', milestone.id, 'Milestone has no valid goal reference: ' + (milestone.goalId || '(missing)'));
       }
     }
 
