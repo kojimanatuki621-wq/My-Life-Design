@@ -165,3 +165,104 @@ test("repair preview keeps duplicate-tag findings in manual review when IDs are 
   assert.equal(tagOperation.after, null);
   assert.equal(tagOperation.executable, false);
 });
+
+
+function makeRepairFixture(tags = ["music", "music", "art"]) {
+  const snapshot = {
+    schemaVersion: 2, updatedAt: "before",
+    goals: [], milestones: [], plans: [], habits: [], habitRecords: [],
+    tasks: [], journals: [], reviews: [], selfAnalysis: [], growthRecords: [],
+    collection: [{ id: "repair-target", tags }],
+    activityHistory: [], editHistory: [], goalHistory: [], trash: [],
+    philosophy: { values: [], valueHistory: [], conflicts: [] },
+    rewards: { catalog: [], achievements: [], events: [] }
+  };
+  const report = service.inspect(snapshot);
+  const preview = service.createRepairPreview(report, snapshot);
+  const operation = preview.operations.find(x => x.classification === "SAFE_CANDIDATE");
+  return { snapshot, preview, operation };
+}
+
+function makeRepairAdapters(initial, overrides = {}) {
+  let stored = structuredClone(initial);
+  let journal = null;
+  return {
+    state: () => ({ stored: structuredClone(stored), journal }),
+    readSnapshot: async () => structuredClone(stored),
+    writeSnapshot: async raw => { stored = JSON.parse(raw); },
+    writeJournal: async value => { journal = structuredClone(value); },
+    readJournal: async () => journal,
+    clearJournal: async () => { journal = null; },
+    ...overrides,
+    _setStored: value => { stored = structuredClone(value); },
+    _setJournal: value => { journal = structuredClone(value); }
+  };
+}
+
+test("confirmed safe repair writes only the exact previewed tag change", async () => {
+  const { snapshot, preview, operation } = makeRepairFixture();
+  const adapters = makeRepairAdapters(snapshot);
+  const result = await service.executeRepairPreview(preview, operation.id, adapters);
+  assert.equal(result.repaired, true);
+  assert.deepEqual(result.snapshot.collection[0].tags, ["music", "art"]);
+  assert.equal(adapters.state().journal, null);
+  assert.deepEqual(snapshot.collection[0].tags, ["music", "music", "art"]);
+});
+
+test("repair executor rejects stale target data without writing a journal", async () => {
+  const { snapshot, preview, operation } = makeRepairFixture();
+  const changed = structuredClone(snapshot);
+  changed.collection[0].tags = ["music", "art", "changed"];
+  const adapters = makeRepairAdapters(changed);
+  await assert.rejects(
+    service.executeRepairPreview(preview, operation.id, adapters),
+    /changed/
+  );
+  assert.equal(adapters.state().journal, null);
+  assert.deepEqual(adapters.state().stored.collection[0].tags, ["music", "art", "changed"]);
+});
+
+test("repair executor rolls back when saved data cannot be verified", async () => {
+  const { snapshot, preview, operation } = makeRepairFixture();
+  let writes = 0;
+  const adapters = makeRepairAdapters(snapshot, {
+    writeSnapshot: async raw => {
+      writes += 1;
+      if (writes === 1) return; // Simulate a write that did not persist.
+      const state = JSON.parse(raw);
+      adapters._setStored(state);
+    }
+  });
+  await assert.rejects(
+    service.executeRepairPreview(preview, operation.id, adapters),
+    /戻しました/
+  );
+  assert.deepEqual(adapters.state().stored.collection[0].tags, snapshot.collection[0].tags);
+  assert.equal(adapters.state().journal, null);
+});
+
+test("startup recovery rolls back a pending integrity repair journal", async () => {
+  const { snapshot, preview, operation } = makeRepairFixture();
+  const adapters = makeRepairAdapters(snapshot);
+  const next = structuredClone(snapshot);
+  next.collection[0].tags = [...operation.after];
+  adapters._setStored(next);
+  adapters._setJournal({
+    id: "active-integrity-repair", phase: "PREPARED",
+    previousSnapshot: JSON.stringify(snapshot), nextSnapshot: JSON.stringify(next)
+  });
+  const result = await service.recoverPendingRepair(adapters);
+  assert.deepEqual(adapters.state().stored.collection[0].tags, snapshot.collection[0].tags);
+  assert.equal(adapters.state().journal, null);
+  assert.equal(result.action, "rolled-back");
+});
+
+test("repair executor rejects manual-review operations", async () => {
+  const { snapshot, preview } = makeRepairFixture();
+  const manual = { ...preview, operations: [{ ...preview.operations[0], classification: "REVIEW_REQUIRED" }] };
+  const adapters = makeRepairAdapters(snapshot);
+  await assert.rejects(
+    service.executeRepairPreview(manual, manual.operations[0].id, adapters),
+    /対象外/
+  );
+});
