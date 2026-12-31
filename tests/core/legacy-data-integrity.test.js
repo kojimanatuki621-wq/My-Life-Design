@@ -1,14 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-async function loadService() {
-  globalThis.window = {};
-  await import("../../legacy-data-integrity.js");
-  return globalThis.window.LegacyDataIntegrityService;
-}
+globalThis.window = {};
+await import("../../legacy-data-integrity.js");
+const service = globalThis.window.LegacyDataIntegrityService;
 
-test("legacy integrity inspection detects duplicate ids and broken plan references", async () => {
-  const service = await loadService();
+test("legacy integrity inspection detects duplicate ids and broken plan references", () => {
   const snapshot = {
     goals: [{ id: "g1" }],
     milestones: [{ id: "m1", goalId: "missing" }],
@@ -37,8 +34,7 @@ test("legacy integrity inspection detects duplicate ids and broken plan referenc
   assert.ok(report.findings.every(x => x.repairable === false));
 });
 
-test("legacy inspection does not flag intentional habit history after deletion", async () => {
-  const service = await loadService();
+test("legacy inspection does not flag intentional habit history after deletion", () => {
   const report = service.inspect({
     goals: [], milestones: [], plans: [], habits: [],
     habitRecords: [{ id: "hr1", habitId: "deleted-habit", date: "2026-01-01" }],
@@ -49,7 +45,6 @@ test("legacy inspection does not flag intentional habit history after deletion",
   assert.equal(report.summary.total, 0);
 });
 
-test("legacy inspection rejects invalid snapshots", async () => {
-  const service = await loadService();
+test("legacy inspection rejects invalid snapshots", () => {
   assert.throws(() => service.inspect(null), /snapshot is required/);
 });
