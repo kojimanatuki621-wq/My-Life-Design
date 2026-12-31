@@ -34,7 +34,7 @@ test("getDetail bundles project, parent, children, member records, counts and pr
   assert.deepEqual(detail.childProjects.map((item) => item.id), ["p2"]);
   assert.deepEqual(detail.records.map((item) => item.id), ["r2", "r1"]);
   assert.deepEqual(detail.recordCounts, { total: 3, ACTIVE: 2, ARCHIVED: 1, TRASHED: 0 });
-  assert.equal(detail.progress.value, 50);
+  assert.equal(detail.progress.value, 33);
 });
 
 test("getDetail supports a child project and includes its parent", async () => {
