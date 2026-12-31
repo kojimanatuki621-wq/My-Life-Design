@@ -20,8 +20,10 @@ The inspector checks:
 - Multiple habit-day records for the same habit/date pair.
 - Duplicate tags on collection items.
 
-The report includes the inspected collection counts, timestamp, severity
-summary, findings, and `readOnly: true`. The inspector never writes to
+The report includes inspected collection counts, timestamp, severity
+summary, findings, source collection paths, report-local finding identifiers,
+and `readOnly: true`. Finding identifiers are only stable within one report;
+they are not persistent record IDs. The inspector never writes to
 localStorage, IndexedDB, or application state.
 
 ## Intentional exclusions
