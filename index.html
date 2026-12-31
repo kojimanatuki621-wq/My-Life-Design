@@ -275,14 +275,16 @@ if($('runLegacyIntegrity'))$('runLegacyIntegrity').onclick=async()=>{
   if(!window.LegacyDataIntegrityService)throw new Error('検査サービスを読み込めませんでした。');
   const mediaRecords=await idbAll();
   const report=window.LegacyDataIntegrityService.inspect(data,mediaRecords);
-  const preview=window.LegacyDataIntegrityService.createRepairPreview(report);
+  const preview=window.LegacyDataIntegrityService.createRepairPreview(report,data);
   const inspected=Object.values(report.inspected).reduce((sum,value)=>sum+value,0);
   const stamp=new Date(report.inspectedAt).toLocaleString('ja-JP');
   const findings=report.findings.length?report.findings.map((item,index)=>{
    const operation=preview.operations[index];
-   return '<article class="entry"><div class="eyebrow">'+esc(item.severity==='ERROR'?'ERROR':'WARNING')+' · '+esc(operation.category)+'</div><b>'+esc(item.message)+'</b><p>'+esc(item.sourcePath||item.entityType)+' · '+esc(item.entityId||'対象全体')+'</p><details style="margin-top:9px"><summary style="cursor:pointer;color:var(--accent);font-size:12px">対応案・修復プレビューを確認</summary><div class="notice" style="margin-top:9px"><b>提案する対応</b><p>'+esc(operation.proposedAction)+'</p><small>状態：要確認 · 自動修復：不可</small></div></details></article>';
+   const classification=operation.classification==='SAFE_CANDIDATE'?'安全候補（実行前確認が必要）':'要確認（手動判断）';
+   const diff=operation.before!==null&&operation.after!==null?'<p><small>変更前：</small><code>'+esc(JSON.stringify(operation.before))+'</code></p><p><small>変更後：</small><code>'+esc(JSON.stringify(operation.after))+'</code></p><p><small>整理対象：'+operation.affectedCount+'件</small></p>':'';
+   return '<article class="entry"><div class="eyebrow">'+esc(item.severity==='ERROR'?'ERROR':'WARNING')+' · '+esc(operation.category)+'</div><b>'+esc(item.message)+'</b><p>'+esc(item.sourcePath||item.entityType)+' · '+esc(item.entityId||'対象全体')+'</p><details style="margin-top:9px"><summary style="cursor:pointer;color:var(--accent);font-size:12px">対応案・修復プレビューを確認</summary><div class="notice" style="margin-top:9px"><b>'+esc(classification)+'</b><p>'+esc(operation.proposedAction)+'</p>'+diff+'<small>状態：未実行 · 自動修復：不可 · 明示的な確認が必要</small></div></details></article>';
   }).join(''):'<div class="notice" style="margin-top:12px">検査対象の範囲では、問題は検出されませんでした。</div>';
-  target.innerHTML='<div class="integrity-summary"><div class="integrity-stat"><strong>'+report.summary.total+'</strong><small>問題総数</small></div><div class="integrity-stat"><strong>'+report.summary.errors+'</strong><small>エラー</small></div><div class="integrity-stat"><strong>'+report.summary.warnings+'</strong><small>警告</small></div></div><p class="page-intro">検査日時：'+esc(stamp)+' · 対象データ：'+inspected+'件</p><div class="notice" style="margin-top:12px">修復プレビュー：'+preview.operations.length+'件 · すべて確認が必要です。ここではデータを変更しません。</div><div class="eyebrow" style="margin-top:18px">INSPECTION FINDINGS</div>'+findings;
+  target.innerHTML='<div class="integrity-summary"><div class="integrity-stat"><strong>'+report.summary.total+'</strong><small>問題総数</small></div><div class="integrity-stat"><strong>'+report.summary.errors+'</strong><small>エラー</small></div><div class="integrity-stat"><strong>'+report.summary.warnings+'</strong><small>警告</small></div></div><p class="page-intro">検査日時：'+esc(stamp)+' · 対象データ：'+inspected+'件</p><div class="notice" style="margin-top:12px">修復プレビュー：'+preview.summary.total+'件 · 安全候補 '+preview.summary.safeCandidates+'件 · 要確認 '+preview.summary.reviewRequired+'件。ここではデータを変更しません。</div><div class="eyebrow" style="margin-top:18px">INSPECTION FINDINGS</div>'+findings;
  }catch(error){target.innerHTML='<div class="notice">検査に失敗しました：'+esc(error.message)+'</div>';}
  finally{button.disabled=false;}
 };
