@@ -266,14 +266,14 @@ document.querySelectorAll('[data-edit-journal]').forEach(b=>b.onclick=()=>{const
 document.querySelectorAll('[data-delete-journal]').forEach(b=>b.onclick=()=>{const e=data.journals.find(x=>x.id===b.dataset.deleteJournal);if(!e||!confirm('この日記をゴミ箱へ移動する？'))return;data.trash.push({...e,trashType:'journal',deletedAt:iso()});data.journals=data.journals.filter(x=>x.id!==e.id);if(saveNow())render('journal');});
 if($('saveSettings'))$('saveSettings').onclick=()=>{data.profile.welcomeMessage=$('welcome').value;saveNow();render('home');};
 if($('openIntegrity'))$('openIntegrity').onclick=()=>render('integrity');
-if($('runLegacyIntegrity'))$('runLegacyIntegrity').onclick=()=>{
+if($('runLegacyIntegrity'))$('runLegacyIntegrity').onclick=async()=>{
  const target=$('legacyIntegrityResults');
  const button=$('runLegacyIntegrity');
  button.disabled=true;
  target.innerHTML='<p class="page-intro">検査中…</p>';
  try{
   if(!window.LegacyDataIntegrityService)throw new Error('検査サービスを読み込めませんでした。');
-  const report=window.LegacyDataIntegrityService.inspect(data);
+  const mediaRecords=await idbAll();\n  const report=window.LegacyDataIntegrityService.inspect(data,mediaRecords);
   const preview=window.LegacyDataIntegrityService.createRepairPreview(report);
   const inspected=Object.values(report.inspected).reduce((sum,value)=>sum+value,0);
   const stamp=new Date(report.inspectedAt).toLocaleString('ja-JP');
