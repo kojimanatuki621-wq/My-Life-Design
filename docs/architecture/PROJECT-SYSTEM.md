@@ -29,3 +29,12 @@ Projects and records are connected through the canonical `record.projectIds` arr
 `ProjectService.addRecord(projectId, recordId, options)` and `removeRecord(projectId, recordId, options)` update the record and project versions and append both record-targeted and project-targeted HISTORY events in one IndexedDB transaction. Both operations support `expectedProjectVersion` and `expectedRecordVersion` to prevent stale writes.
 
 Only active projects and active records can be newly assigned. Duplicate additions and removals of non-members are rejected. Removing a membership does not delete the record or affect its other project memberships.
+
+
+## Progress calculation
+
+`ProjectProgressService.getProgress(projectId, options)` returns both the displayed value and the calculated value. Default completed record statuses are `COMPLETED` and `DONE`; default incomplete statuses are `NOT_STARTED`, `IN_PROGRESS`, and `ON_HOLD`. Applications may supply their own explicit status lists. Unknown statuses are excluded and returned in `ignoredRecords`, rather than silently treated as incomplete.
+
+The automatic value is the rounded arithmetic mean of trackable active member records and active child projects that have a calculable value. Each direct record and each child project contributes one equally weighted component. A parent therefore reflects child-project progress as one component; it does not flatten and double-count every descendant record.
+
+Manual mode displays `manualProgress` while still returning `computedValue` for comparison. If there are no trackable components, the automatic value is `null` (not 0%). Progress is calculated on read and is not persisted as a potentially stale number.
