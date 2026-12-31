@@ -48,3 +48,22 @@ test("legacy inspection does not flag intentional habit history after deletion",
 test("legacy inspection rejects invalid snapshots", () => {
   assert.throws(() => service.inspect(null), /snapshot is required/);
 });
+
+test("legacy integrity repair preview is advisory and never executable", () => {
+  const report = service.inspect({
+    goals: [], milestones: [], plans: [], habits: [], habitRecords: [],
+    tasks: [{ id: "t1" }, { id: "t1" }],
+    journals: [], reviews: [], selfAnalysis: [], growthRecords: [],
+    collection: [], activityHistory: [], editHistory: [], goalHistory: [],
+    philosophy: { values: [], valueHistory: [], conflicts: [] },
+    rewards: { catalog: [], achievements: [], events: [] }
+  });
+  const preview = service.createRepairPreview(report);
+  assert.equal(preview.readOnly, true);
+  assert.equal(preview.executable, false);
+  assert.equal(preview.operations.length, report.findings.length);
+  assert.ok(preview.operations.every(x => x.status === "REVIEW_REQUIRED"));
+  assert.ok(preview.operations.every(x => x.executable === false));
+  assert.ok(preview.operations.every(x => x.requiresConfirmation === true));
+  assert.throws(() => service.createRepairPreview({ findings: [] }), /report is required/);
+});
