@@ -1,0 +1,135 @@
+import { createProject, generateProjectId } from "./Project.js";
+import { ProjectValidator } from "./ProjectValidator.js";
+
+export class ProjectService {
+  constructor({ databaseManager, clock = () => new Date().toISOString(), idFactory = generateProjectId } = {}) {
+    if (!databaseManager?.database || !databaseManager?.repositories?.projects) throw new TypeError("A DatabaseManager instance is required.");
+    this.database = databaseManager.database;
+    this.projects = databaseManager.repositories.projects;
+    this.clock = clock;
+    this.idFactory = idFactory;
+  }
+
+  async create(input, { source = "USER", reason = "" } = {}) {
+    const now = this.clock();
+    const project = createProject(input, { id: this.idFactory(), now });
+    ProjectValidator.assertValid(project);
+    const history = historyEntry(this.idFactory(), project.id, "PROJECT_CREATED", now, null, project, source, reason);
+    await this.database.transaction(["projects", "history"], "readwrite", (tx) => {
+      const projects = tx.objectStore("projects");
+      const write = () => {
+        projects.add(project);
+        tx.objectStore("history").add(history);
+      };
+      if (!project.parentId) return write();
+      const request = projects.get(project.parentId);
+      request.onsuccess = () => {
+        if (!request.result || request.result.lifecycleState === "TRASHED") {
+          try { tx.abort(); } catch {}
+          return;
+        }
+        write();
+      };
+    });
+    return project;
+  }
+
+  get(id) { return this.projects.get(id); }
+
+  async list({ status, lifecycleState = "ACTIVE", parentId, limit } = {}) {
+    let items = status ? await this.projects.findByStatus(status) : await this.projects.getAll();
+    if (lifecycleState !== null) items = items.filter((item) => item.lifecycleState === lifecycleState);
+    if (parentId !== undefined) items = items.filter((item) => item.parentId === parentId);
+    items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return Number.isInteger(limit) && limit >= 0 ? items.slice(0, limit) : items;
+  }
+
+  async update(id, changes, { expectedVersion, source = "USER", reason = "" } = {}) {
+    if (!changes || typeof changes !== "object" || Array.isArray(changes)) throw new TypeError("Project changes must be an object.");
+    const protectedFields = ["id", "createdAt", "version", "lifecycleState"];
+    if (protectedFields.some((field) => Object.hasOwn(changes, field))) throw new TypeError("Identity, creation date, version, and lifecycle state cannot be changed through update().");
+    const now = this.clock();
+    let updated;
+    await this.database.transaction(["projects", "history"], "readwrite", (tx) => new Promise((resolve, reject) => {
+      const store = tx.objectStore("projects");
+      const request = store.get(id);
+      request.onerror = () => reject(request.error ?? new Error("Unable to read project."));
+      request.onsuccess = () => {
+        try {
+          const current = request.result;
+          if (!current) throw new Error(`Project not found: ${id}`);
+          assertVersion(current, expectedVersion);
+          updated = { ...current, ...changes, tags: changes.tags === undefined ? current.tags : [...changes.tags], updatedAt: now, version: current.version + 1 };
+          if (changes.progressMode === "AUTO") updated.manualProgress = null;
+          if (changes.progressMode === "MANUAL" && changes.manualProgress === undefined && current.manualProgress === null) updated.manualProgress = 0;
+          ProjectValidator.assertValid(updated);
+          if (updated.parentId === id) throw new Error("A project cannot be its own parent.");
+          const save = () => {
+            const history = historyEntry(this.idFactory(), id, "PROJECT_UPDATED", now, current, updated, source, reason);
+            store.put(updated);
+            tx.objectStore("history").add(history);
+            resolve();
+          };
+          if (updated.parentId === current.parentId) return save();
+          this.#verifyParentChain(store, updated.parentId, id, save, reject);
+        } catch (error) { reject(error); try { tx.abort(); } catch {} }
+      };
+    }));
+    return updated;
+  }
+
+  archive(id, options = {}) { return this.#setLifecycle(id, "ARCHIVED", "PROJECT_ARCHIVED", options); }
+  trash(id, options = {}) { return this.#setLifecycle(id, "TRASHED", "PROJECT_TRASHED", options); }
+  restore(id, options = {}) { return this.#setLifecycle(id, "ACTIVE", "PROJECT_RESTORED", options); }
+
+  async #setLifecycle(id, nextState, action, { expectedVersion, source = "USER", reason = "" } = {}) {
+    const now = this.clock();
+    let updated;
+    await this.database.transaction(["projects", "history"], "readwrite", (tx) => new Promise((resolve, reject) => {
+      const store = tx.objectStore("projects");
+      const request = store.get(id);
+      request.onerror = () => reject(request.error ?? new Error("Unable to read project."));
+      request.onsuccess = () => {
+        try {
+          const current = request.result;
+          if (!current) throw new Error(`Project not found: ${id}`);
+          assertVersion(current, expectedVersion);
+          const allowed = nextState === "ACTIVE" ? ["ARCHIVED", "TRASHED"] : ["ACTIVE"];
+          if (!allowed.includes(current.lifecycleState)) throw new Error(`Cannot change project lifecycle from ${current.lifecycleState} to ${nextState}.`);
+          updated = { ...current, lifecycleState: nextState, updatedAt: now, version: current.version + 1 };
+          const history = historyEntry(this.idFactory(), id, action, now, current, updated, source, reason);
+          store.put(updated);
+          tx.objectStore("history").add(history);
+          resolve();
+        } catch (error) { reject(error); try { tx.abort(); } catch {} }
+      };
+    }));
+    return updated;
+  }
+
+  #verifyParentChain(store, parentId, projectId, onValid, reject) {
+    if (!parentId) return onValid();
+    const request = store.get(parentId);
+    request.onerror = () => reject(request.error ?? new Error("Unable to verify parent project."));
+    request.onsuccess = () => {
+      const parent = request.result;
+      if (!parent || parent.lifecycleState === "TRASHED") return reject(new Error("Parent project does not exist or is trashed."));
+      if (parent.id === projectId) return reject(new Error("Project hierarchy cannot contain a cycle."));
+      this.#verifyParentChain(store, parent.parentId, projectId, onValid, reject);
+    };
+  }
+}
+
+function assertVersion(current, expectedVersion) {
+  if (expectedVersion !== undefined && current.version !== expectedVersion) {
+    const error = new Error("Project was changed elsewhere. Reload it before saving.");
+    error.name = "ProjectConflictError";
+    throw error;
+  }
+}
+function historyEntry(id, targetId, action, createdAt, before, after, source, reason) {
+  const changedFields = before && after
+    ? [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
+    : Object.keys(after ?? {});
+  return { id, targetId, targetType: "PROJECT", action, createdAt, before: before ?? null, after: after ?? null, changedFields, source, reason };
+}
