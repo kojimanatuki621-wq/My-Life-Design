@@ -135,6 +135,30 @@ export async function runProjectSystemBrowserTests() {
       bulkProjectHistory.some((item) => item.action === "PROJECT_RECORDS_ADDED") &&
       bulkProjectHistory.some((item) => item.action === "PROJECT_RECORDS_REMOVED"));
 
+    const raceProject = await services.projects.create({ name: "Concurrent membership project" }, { source: "BROWSER_TEST" });
+    const raceA = await services.records.create({ type: "note", title: "Race A" }, { source: "BROWSER_TEST" });
+    const raceB = await services.records.create({ type: "note", title: "Race B" }, { source: "BROWSER_TEST" });
+    const raceC = await services.records.create({ type: "note", title: "Race C" }, { source: "BROWSER_TEST" });
+    const raceResults = await Promise.allSettled([
+      services.projects.addRecords(raceProject.id, [raceA.id, raceB.id], {
+        expectedProjectVersion: 1,
+        expectedRecordVersions: { [raceA.id]: 1, [raceB.id]: 1 },
+        source: "BROWSER_TEST"
+      }),
+      services.projects.addRecord(raceProject.id, raceC.id, {
+        expectedProjectVersion: 1, expectedRecordVersion: 1, source: "BROWSER_TEST"
+      })
+    ]);
+    const raceSuccesses = raceResults.filter((item) => item.status === "fulfilled").length;
+    const raceProjectAfter = await services.projects.get(raceProject.id);
+    const raceMemberships = await Promise.all([
+      services.records.get(raceA.id), services.records.get(raceB.id), services.records.get(raceC.id)
+    ]);
+    check("concurrent single and bulk membership writes cannot both commit against one project version",
+      raceSuccesses === 1 && raceProjectAfter.version === 2 &&
+      raceMemberships.filter((item) => item.projectIds.includes(raceProject.id)).length ===
+        (raceResults[0].status === "fulfilled" ? 2 : 1));
+
     const progressParent = await services.projects.create({ name: "Progress parent" }, { source: "BROWSER_TEST" });
     const progressChild = await services.projects.create({ name: "Progress child", parentId: progressParent.id }, { source: "BROWSER_TEST" });
     const doneRecord = await services.records.create({ type: "task", title: "Completed task", status: "COMPLETED" }, { source: "BROWSER_TEST" });
