@@ -270,11 +270,20 @@ export class ProjectService {
           assertVersion(current, expectedVersion);
           const allowed = nextState === "ACTIVE" ? ["ARCHIVED", "TRASHED"] : ["ACTIVE"];
           if (!allowed.includes(current.lifecycleState)) throw new Error(`Cannot change project lifecycle from ${current.lifecycleState} to ${nextState}.`);
-          updated = { ...current, lifecycleState: nextState, updatedAt: now, version: current.version + 1 };
-          const history = historyEntry(this.idFactory(), id, action, now, current, updated, source, reason);
-          store.put(updated);
-          tx.objectStore("history").add(history);
-          resolve();
+          const save = () => {
+            updated = { ...current, lifecycleState: nextState, updatedAt: now, version: current.version + 1 };
+            const history = historyEntry(this.idFactory(), id, action, now, current, updated, source, reason);
+            store.put(updated);
+            tx.objectStore("history").add(history);
+            resolve();
+          };
+          // Restoring a nested project must not make it active beneath a trashed
+          // ancestor. Use the same hierarchy rule as create/move operations.
+          if (nextState === "ACTIVE" && current.parentId) {
+            this.#verifyParentChain(store, current.parentId, id, save, reject);
+            return;
+          }
+          save();
         } catch (error) { reject(error); try { tx.abort(); } catch {} }
       };
     }));
