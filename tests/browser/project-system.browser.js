@@ -98,6 +98,14 @@ export async function runProjectSystemBrowserTests() {
     check("manual progress takes precedence while calculated progress remains available", manualParent.manualProgress === 25 &&
       manualProgress.value === 25 && manualProgress.computedValue === 50);
 
+    const queriedRecords = await services.projectQueries.getRecords(progressChild.id);
+    check("project query returns only active member records", queriedRecords.length === 2 &&
+      queriedRecords.every((item) => item.projectIds.includes(progressChild.id)));
+    const projectDetail = await services.projectQueries.getDetail(progressChild.id);
+    check("project detail bundles project, parent, records, counts, and progress", projectDetail.project.id === progressChild.id &&
+      projectDetail.parentProject.id === progressParent.id && projectDetail.records.length === 2 &&
+      projectDetail.recordCounts.ACTIVE === 2 && projectDetail.progress.value === 50);
+
     const untrackedProject = await services.projects.create({ name: "Untracked project" }, { source: "BROWSER_TEST" });
     const untrackedRecord = await services.records.create({ type: "note", title: "Unclassified status", status: "CUSTOM_STATUS" }, { source: "BROWSER_TEST" });
     await services.projects.addRecord(untrackedProject.id, untrackedRecord.id, { expectedProjectVersion: 1, expectedRecordVersion: 1, source: "BROWSER_TEST" });
