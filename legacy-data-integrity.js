@@ -12,6 +12,13 @@
     ['rewards', 'catalog'], ['rewards', 'achievements'], ['rewards', 'events']
   ];
 
+  const MEDIA_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+  const TRASH_COLLECTION = Object.freeze({
+    goal: 'goals', milestone: 'milestones', plan: 'plans', habit: 'habits',
+    task: 'tasks', journal: 'journals', review: 'reviews',
+    selfAnalysis: 'selfAnalysis', growthRecord: 'growthRecords', collection: 'collection'
+  });
+
   const ENTITY_COLLECTION = Object.freeze({
     MILESTONE: 'milestones', PLAN: 'plans', HABIT_RECORD: 'habitRecords',
     COLLECTION: 'collection'
@@ -30,7 +37,12 @@
     INVALID_PLAN_HIERARCHY: { category: '計画の階層', action: '年・月・週の階層ルールと実際の計画内容を確認してから親子関係を修正する。' },
     PLAN_HIERARCHY_CYCLE: { category: '計画の階層', action: '循環している親子関係を確認し、意図した階層になるよう参照を組み直す。' },
     DUPLICATE_HABIT_DAY: { category: '習慣記録の重複', action: '同じ習慣・同じ日付の記録内容を比較する。内容が異なる可能性があるため、自動で統合・削除しない。' },
-    DUPLICATE_COLLECTION_TAG: { category: 'タグの重複', action: '同じ項目内の重複タグを確認する。タグ順や表記ゆれを確認してから整理する。' }
+    DUPLICATE_COLLECTION_TAG: { category: 'タグの重複', action: '同じ項目内の重複タグを確認する。タグ順や表記ゆれを確認してから整理する。' },
+    MISSING_PROFILE_MEDIA: { category: 'プロフィール画像の参照切れ', action: 'プロフィール画像の参照先が存在するか確認し、必要なら画像を再登録する。' },
+    INVALID_MEDIA_RECORD: { category: '画像データの形式', action: '画像レコードのID・Blob・MIME形式を確認し、元のバックアップと照合する。' },
+    DUPLICATE_MEDIA_ID: { category: '画像IDの重複', action: '同じIDの画像レコードを比較し、参照元を確認してから対応する。' },
+    ORPHAN_MEDIA: { category: '未参照の画像データ', action: '現在のプロフィール等から参照されていない画像か確認する。履歴や将来の機能が使う可能性があるため自動削除しない。' },
+    TRASH_ACTIVE_DUPLICATE: { category: 'ゴミ箱と現役データの重複', action: '削除済みスナップショットと現役データを比較し、意図した復元・再作成か確認する。自動削除しない。' }
   });
 
   function createRepairPreview(report) {
@@ -66,12 +78,12 @@
     });
   }
 
-  function inspect(snapshot) {
+  function inspect(snapshot, mediaRecords = []) {
     if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
       throw new TypeError('A legacy application data snapshot is required.');
     }
 
-    const findings = [];
+    if (!Array.isArray(mediaRecords)) throw new TypeError('Media records must be an array.');\n\n    const findings = [];
     const collections = {};
     const add = (code, entityType, entityId, message, severity = 'ERROR', sourcePath = null) => {
       const resolvedPath = sourcePath || ENTITY_COLLECTION[entityType] ||
@@ -194,6 +206,52 @@
       if (!item || !Array.isArray(item.tags)) continue;
       if (new Set(item.tags).size !== item.tags.length) {
         add('DUPLICATE_COLLECTION_TAG', 'COLLECTION', item.id, 'Collection item contains duplicate tags.', 'WARNING');
+      }
+    }
+
+    const activeIdsByCollection = new Map();
+    for (const key of COLLECTIONS) {
+      activeIdsByCollection.set(key, new Set(
+        (collections[key] || []).filter(item => item && typeof item.id === 'string').map(item => item.id)
+      ));
+    }
+    for (const item of collections.trash || []) {
+      if (!item || typeof item.id !== 'string' || typeof item.trashType !== 'string') continue;
+      const collection = TRASH_COLLECTION[item.trashType];
+      if (collection && activeIdsByCollection.get(collection)?.has(item.id)) {
+        add('TRASH_ACTIVE_DUPLICATE', 'SYSTEM', item.id,
+          'Trash snapshot also exists in active collection ' + collection + '.', 'WARNING', 'trash');
+      }
+    }
+
+    const mediaById = new Map();
+    for (const record of mediaRecords) {
+      if (!record || typeof record !== 'object' || typeof record.id !== 'string' || !record.id.trim() ||
+          typeof Blob === 'undefined' || !(record.blob instanceof Blob) ||
+          record.blob.size <= 0 || !MEDIA_TYPES.includes(record.blob.type)) {
+        add('INVALID_MEDIA_RECORD', 'SYSTEM', record?.id ?? null,
+          'Media record has an invalid id, Blob, size, or supported image MIME type.', 'ERROR', 'media');
+        continue;
+      }
+      if (mediaById.has(record.id)) {
+        add('DUPLICATE_MEDIA_ID', 'SYSTEM', record.id,
+          'Duplicate media id: ' + record.id, 'ERROR', 'media');
+      } else {
+        mediaById.set(record.id, record);
+      }
+    }
+
+    const profileImageId = snapshot.profile?.profileImageId;
+    if (profileImageId != null && profileImageId !== '') {
+      if (typeof profileImageId !== 'string' || !mediaById.has(profileImageId)) {
+        add('MISSING_PROFILE_MEDIA', 'SYSTEM', String(profileImageId),
+          'Profile image reference does not resolve to a stored media record.', 'WARNING', 'profile.profileImageId');
+      }
+    }
+    for (const record of mediaById.values()) {
+      if (record.id !== profileImageId) {
+        add('ORPHAN_MEDIA', 'SYSTEM', record.id,
+          'Stored media is not referenced by the current profile image field.', 'WARNING', 'media');
       }
     }
 
