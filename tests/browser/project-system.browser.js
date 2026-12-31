@@ -80,6 +80,31 @@ export async function runProjectSystemBrowserTests() {
     check("project membership changes are recorded in HISTORY", projectMembershipHistory.some((item) => item.action === "PROJECT_RECORD_ADDED") &&
       projectMembershipHistory.some((item) => item.action === "PROJECT_RECORD_REMOVED"));
 
+    const progressParent = await services.projects.create({ name: "Progress parent" }, { source: "BROWSER_TEST" });
+    const progressChild = await services.projects.create({ name: "Progress child", parentId: progressParent.id }, { source: "BROWSER_TEST" });
+    const doneRecord = await services.records.create({ type: "task", title: "Completed task", status: "COMPLETED" }, { source: "BROWSER_TEST" });
+    const activeRecord = await services.records.create({ type: "task", title: "In progress task", status: "IN_PROGRESS" }, { source: "BROWSER_TEST" });
+    await services.projects.addRecord(progressChild.id, doneRecord.id, { expectedProjectVersion: 1, expectedRecordVersion: 1, source: "BROWSER_TEST" });
+    await services.projects.addRecord(progressChild.id, activeRecord.id, { expectedProjectVersion: 2, expectedRecordVersion: 1, source: "BROWSER_TEST" });
+    const childProgress = await services.projectProgress.getProgress(progressChild.id);
+    check("automatic progress averages completed and incomplete records", childProgress.value === 50 && childProgress.trackedCount === 2);
+    const parentProgress = await services.projectProgress.getProgress(progressParent.id);
+    check("child project progress contributes to parent progress", parentProgress.value === 50 && parentProgress.components[0].kind === "PROJECT");
+
+    const manualParent = await services.projects.update(progressParent.id, {
+      progressMode: "MANUAL", manualProgress: 25
+    }, { expectedVersion: 1, source: "BROWSER_TEST" });
+    const manualProgress = await services.projectProgress.getProgress(progressParent.id);
+    check("manual progress takes precedence while calculated progress remains available", manualParent.manualProgress === 25 &&
+      manualProgress.value === 25 && manualProgress.computedValue === 50);
+
+    const untrackedProject = await services.projects.create({ name: "Untracked project" }, { source: "BROWSER_TEST" });
+    const untrackedRecord = await services.records.create({ type: "note", title: "Unclassified status", status: "CUSTOM_STATUS" }, { source: "BROWSER_TEST" });
+    await services.projects.addRecord(untrackedProject.id, untrackedRecord.id, { expectedProjectVersion: 1, expectedRecordVersion: 1, source: "BROWSER_TEST" });
+    const untrackedProgress = await services.projectProgress.getProgress(untrackedProject.id);
+    check("unknown record statuses are excluded instead of counted as zero", untrackedProgress.value === null &&
+      untrackedProgress.trackedCount === 0 && untrackedProgress.ignoredRecords.length === 1);
+
     return { passed: results.length, failed: 0, results };
   } finally {
     manager.close();
