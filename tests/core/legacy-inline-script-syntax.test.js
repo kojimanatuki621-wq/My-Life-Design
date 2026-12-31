@@ -9,7 +9,7 @@ const htmlPath = resolve(here, "../../index.html");
 
 test("inline JavaScript in index.html parses before browser execution", async () => {
   const html = await readFile(htmlPath, "utf8");
-  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
     .map(match => match[1])
     .filter(source => source.trim());
 
