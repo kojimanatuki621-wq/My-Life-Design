@@ -26,6 +26,22 @@ export class ProjectQueryService {
     return Number.isInteger(limit) && limit >= 0 ? records.slice(0, limit) : records;
   }
 
+  async getChildren(projectId, { lifecycleState = "ACTIVE", sortBy = "name", order = "asc", limit } = {}) {
+    assertProjectId(projectId);
+    assertLifecycleFilter(lifecycleState);
+    if (!["name", "createdAt", "updatedAt"].includes(sortBy)) {
+      throw new TypeError("sortBy must be name, createdAt, or updatedAt.");
+    }
+    if (order !== "asc" && order !== "desc") throw new TypeError("order must be asc or desc.");
+    const parent = await this.projects.get(projectId);
+    if (!parent) throw new Error(`Project not found: ${projectId}`);
+    let children = (await this.projects.getAll()).filter((item) =>
+      item.parentId === projectId && (lifecycleState === null || item.lifecycleState === lifecycleState)
+    );
+    children.sort((a, b) => compareValues(a[sortBy], b[sortBy], order) || a.id.localeCompare(b.id));
+    return Number.isInteger(limit) && limit >= 0 ? children.slice(0, limit) : children;
+  }
+
   async getDetail(projectId, { recordLifecycleState = "ACTIVE", recordType, recordLimit, recordSortBy = "updatedAt", recordOrder = "desc" } = {}) {
     assertProjectId(projectId);
     assertLifecycleFilter(recordLifecycleState);
