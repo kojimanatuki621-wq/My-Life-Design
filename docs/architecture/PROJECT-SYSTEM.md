@@ -68,3 +68,9 @@ Bulk operations are available through `ProjectService.addRecords(projectId, reco
 
 
 IndexedDB serializes overlapping readwrite transactions that touch the same object stores. Membership operations read the current project and record versions inside that transaction, then validate expected versions before queuing writes. Consequently, competing single and bulk membership operations using the same expected project version cannot both commit: the later transaction observes the newer version and is rejected. Callers should pass expected versions from the UI's last read when they need explicit stale-edit detection; omitting an expected version allows a sequential update against the latest stored state.
+
+
+
+## Membership integrity boundary
+
+Project membership is managed exclusively through `ProjectService.addRecord(s)` and `removeRecord(s)`. A record must first be created without project memberships; `RecordService.create` rejects non-empty `projectIds`, and `RecordService.update` rejects attempts to change that field. This prevents generic record writes from creating dangling or unversioned membership references. The record validator also rejects duplicate project IDs. Membership changes therefore update the record and project versions and append their paired HISTORY entries through the same transactional path.
