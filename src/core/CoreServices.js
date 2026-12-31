@@ -4,6 +4,7 @@ import { HistoryService } from "./history/HistoryService.js";
 import { ProjectService } from "./projects/ProjectService.js";
 import { ProjectProgressService } from "./projects/ProjectProgressService.js";
 import { ProjectQueryService } from "./projects/ProjectQueryService.js";
+import { DataIntegrityService } from "./integrity/DataIntegrityService.js";
 
 export class CoreServices {
   constructor({ databaseManager, clock, idFactory } = {}) {
@@ -17,6 +18,7 @@ export class CoreServices {
     this.projects = new ProjectService(shared);
     this.projectProgress = new ProjectProgressService({ databaseManager });
     this.projectQueries = new ProjectQueryService({ databaseManager });
+    this.integrity = new DataIntegrityService({ databaseManager });
     Object.freeze(this);
   }
 }
