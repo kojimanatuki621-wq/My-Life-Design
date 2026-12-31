@@ -54,6 +54,32 @@ export async function runProjectSystemBrowserTests() {
     const filtered = await services.projects.list({ status: "IN_PROGRESS", lifecycleState: "ACTIVE" });
     check("project list supports status and lifecycle filters", filtered.some((item) => item.id === child.id));
 
+    const record = await services.records.create({ type: "note", title: "Shared project record" }, { source: "BROWSER_TEST" });
+    const secondProject = await services.projects.create({ name: "Second project" }, { source: "BROWSER_TEST" });
+    const firstMembership = await services.projects.addRecord(child.id, record.id, {
+      expectedProjectVersion: 5, expectedRecordVersion: 1, source: "BROWSER_TEST"
+    });
+    check("record can be added to a project transactionally", firstMembership.record.projectIds.includes(child.id) && firstMembership.project.version === 6);
+
+    const secondMembership = await services.projects.addRecord(secondProject.id, record.id, {
+      expectedProjectVersion: 1, expectedRecordVersion: 2, source: "BROWSER_TEST"
+    });
+    check("one record can belong to multiple projects", secondMembership.record.projectIds.includes(child.id) &&
+      secondMembership.record.projectIds.includes(secondProject.id));
+
+    const removedMembership = await services.projects.removeRecord(child.id, record.id, {
+      expectedProjectVersion: 6, expectedRecordVersion: 3, source: "BROWSER_TEST"
+    });
+    check("removing one membership preserves other project memberships", !removedMembership.record.projectIds.includes(child.id) &&
+      removedMembership.record.projectIds.includes(secondProject.id));
+
+    const membershipHistory = await services.history.forTarget(record.id);
+    check("record membership changes are recorded in HISTORY", membershipHistory.some((item) => item.action === "RECORD_PROJECT_ADDED") &&
+      membershipHistory.some((item) => item.action === "RECORD_PROJECT_REMOVED"));
+    const projectMembershipHistory = await services.history.forTarget(child.id);
+    check("project membership changes are recorded in HISTORY", projectMembershipHistory.some((item) => item.action === "PROJECT_RECORD_ADDED") &&
+      projectMembershipHistory.some((item) => item.action === "PROJECT_RECORD_REMOVED"));
+
     return { passed: results.length, failed: 0, results };
   } finally {
     manager.close();
