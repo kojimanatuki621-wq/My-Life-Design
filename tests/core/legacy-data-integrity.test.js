@@ -216,7 +216,7 @@ test("repair executor rejects stale target data without writing a journal", asyn
   const adapters = makeRepairAdapters(changed);
   await assert.rejects(
     service.executeRepairPreview(preview, operation.id, adapters),
-    /changed/
+    /変更されています/
   );
   assert.equal(adapters.state().journal, null);
   assert.deepEqual(adapters.state().stored.collection[0].tags, ["music", "art", "changed"]);
