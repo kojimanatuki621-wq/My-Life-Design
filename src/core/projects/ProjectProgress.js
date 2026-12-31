@@ -7,6 +7,7 @@ export function calculateProgress({ project, projects, records, completedStatuse
   const incomplete = normalizeStatuses(incompleteStatuses, "incompleteStatuses");
   if (completed.some((status) => incomplete.includes(status))) throw new TypeError("Completed and incomplete statuses must not overlap.");
   const projectMap = new Map(projects.map((item) => [item.id, item]));
+  projectMap.set(project.id, project);
   const recordMap = new Map(records.map((item) => [item.id, item]));
   const memo = new Map();
   const calculate = (id, ancestry = new Set()) => {
