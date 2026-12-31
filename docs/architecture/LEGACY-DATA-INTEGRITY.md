@@ -63,3 +63,19 @@ storage layer.
 Run `npm test`. Unit tests cover duplicate IDs, missing references, plan
 cycles, duplicate habit-day records, duplicate collection tags, intentional
 historical habit records, and invalid input snapshots.
+
+## Backup restore preflight
+
+The restore flow now runs `LegacyBackupValidator.validateBackup` before it
+creates a current-state backup or writes restored data. It checks the app and
+schema identifiers, required data containers and collections, media payload
+shape, unique media IDs, and Base64 syntax. Invalid files are rejected before
+the restore flow begins.
+
+This is a preflight validation boundary, not a transactional restore. The
+existing restore path still writes the application snapshot and media in
+separate storage operations. A later improvement must make media replacement
+atomic within IndexedDB, stage the localStorage replacement until media writes
+succeed, and provide recovery if a cross-store operation fails. The current
+preflight does not guarantee semantic correctness of every record or verify
+that decoded media bytes are valid images.
