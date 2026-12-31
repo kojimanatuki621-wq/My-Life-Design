@@ -99,15 +99,15 @@
       const seen = new Set();
       for (const item of value) {
         if (!item || typeof item !== 'object' || Array.isArray(item)) {
-          add('INVALID_ENTITY', 'SYSTEM', name, name + ' contains a non-object item.');
+          add('INVALID_ENTITY', 'SYSTEM', name, name + ' contains a non-object item.', 'ERROR', name);
           continue;
         }
         if (typeof item.id !== 'string' || !item.id.trim()) {
-          add('MISSING_ENTITY_ID', 'SYSTEM', name, name + ' contains an item without a valid id.');
+          add('MISSING_ENTITY_ID', 'SYSTEM', name, name + ' contains an item without a valid id.', 'ERROR', name);
           continue;
         }
         if (seen.has(item.id)) {
-          add('DUPLICATE_ENTITY_ID', name.toUpperCase(), item.id, 'Duplicate id in ' + name + ': ' + item.id);
+          add('DUPLICATE_ENTITY_ID', name.toUpperCase(), item.id, 'Duplicate id in ' + name + ': ' + item.id, 'ERROR', name);
         }
         seen.add(item.id);
       }
