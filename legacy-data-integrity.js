@@ -12,6 +12,53 @@
     ['rewards', 'catalog'], ['rewards', 'achievements'], ['rewards', 'events']
   ];
 
+  const REPAIR_GUIDANCE = Object.freeze({
+    DUPLICATE_ENTITY_ID: { category: 'IDの重複', action: '同じIDを持つ項目の内容・参照先を比較し、どちらを残すか確認する。自動削除や自動改番はしない。' },
+    MISSING_ENTITY_ID: { category: 'IDの欠落', action: '該当項目が他の記録から参照されていないか確認し、必要なら新しいIDを割り当てる。' },
+    INVALID_ENTITY: { category: 'データ形式', action: '該当項目の保存形式を確認し、復元可能な値を特定する。元データを上書きしない。' },
+    INVALID_COLLECTION: { category: 'データ形式', action: '配列であるべき項目が別形式になっているため、バックアップと照合して内容を確認する。' },
+    INVALID_CONTAINER: { category: 'データ形式', action: '入れ物となるデータの形式を確認し、配下のデータを失わない復旧方法を検討する。' },
+    MISSING_MILESTONE_GOAL: { category: '目標との参照切れ', action: '中間目標が本来属していた目標を確認する。候補が特定できなければ手動で選び直す。' },
+    MISSING_PLAN_GOAL: { category: '目標との参照切れ', action: '計画が関連する目標を確認し、必要なら正しい目標を再指定する。' },
+    PLAN_SELF_PARENT: { category: '計画の階層', action: '自分自身を親に指定している参照を解除する。' },
+    MISSING_PLAN_PARENT: { category: '計画の階層', action: '親計画が削除・変更されていないか確認し、正しい親を選び直すか最上位に戻す。' },
+    INVALID_PLAN_HIERARCHY: { category: '計画の階層', action: '年・月・週の階層ルールと実際の計画内容を確認してから親子関係を修正する。' },
+    PLAN_HIERARCHY_CYCLE: { category: '計画の階層', action: '循環している親子関係を確認し、意図した階層になるよう参照を組み直す。' },
+    DUPLICATE_HABIT_DAY: { category: '習慣記録の重複', action: '同じ習慣・同じ日付の記録内容を比較する。内容が異なる可能性があるため、自動で統合・削除しない。' },
+    DUPLICATE_COLLECTION_TAG: { category: 'タグの重複', action: '同じ項目内の重複タグを確認する。タグ順や表記ゆれを確認してから整理する。' }
+  });
+
+  function createRepairPreview(report) {
+    if (!report || report.scope !== 'LEGACY_APPLICATION_DATA' || !Array.isArray(report.findings)) {
+      throw new TypeError('A legacy integrity report is required.');
+    }
+    const operations = report.findings.map((finding, index) => {
+      const guidance = REPAIR_GUIDANCE[finding.code] || {
+        category: '要確認',
+        action: 'データの意味と関連記録を確認してから対応方針を決める。'
+      };
+      return {
+        id: 'review-' + index,
+        findingCode: finding.code,
+        entityType: finding.entityType,
+        entityId: finding.entityId ?? null,
+        severity: finding.severity,
+        category: guidance.category,
+        proposedAction: guidance.action,
+        status: 'REVIEW_REQUIRED',
+        executable: false,
+        requiresConfirmation: true
+      };
+    });
+    return Object.freeze({
+      scope: report.scope,
+      generatedAt: new Date().toISOString(),
+      readOnly: true,
+      executable: false,
+      operations
+    });
+  }
+
   function inspect(snapshot) {
     if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
       throw new TypeError('A legacy application data snapshot is required.');
@@ -151,5 +198,5 @@
     });
   }
 
-  window.LegacyDataIntegrityService = Object.freeze({ inspect });
+  window.LegacyDataIntegrityService = Object.freeze({ inspect, createRepairPreview });
 })();
