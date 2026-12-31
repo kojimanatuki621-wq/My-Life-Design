@@ -61,6 +61,7 @@
   async function recoverPendingRepair(adapters) {
     if (typeof adapters?.readJournal !== 'function' ||
         typeof adapters?.writeSnapshot !== 'function' ||
+        typeof adapters?.readSnapshot !== 'function' ||
         typeof adapters?.clearJournal !== 'function') {
       throw new TypeError('Repair recovery adapters are required.');
     }
@@ -70,6 +71,10 @@
       throw new Error('修復ジャーナルが不正です。元データを推測で変更せず、起動を停止してください。');
     }
     await adapters.writeSnapshot(journal.previousSnapshot);
+    const restored = await adapters.readSnapshot();
+    if (JSON.stringify(restored) !== journal.previousSnapshot) {
+      throw new Error('修復前データの復元を読み戻し確認できません。ジャーナルを保持します。');
+    }
     await adapters.clearJournal();
     return { recovered: true, action: 'rolled-back' };
   }
