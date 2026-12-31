@@ -159,6 +159,47 @@ export async function runProjectSystemBrowserTests() {
       raceMemberships.filter((item) => item.projectIds.includes(raceProject.id)).length ===
         (raceResults[0].status === "fulfilled" ? 2 : 1));
 
+    const lifecycleParent = await services.projects.create({ name: "Lifecycle parent" }, { source: "BROWSER_TEST" });
+    const lifecycleChild = await services.projects.create({ name: "Lifecycle child", parentId: lifecycleParent.id }, { source: "BROWSER_TEST" });
+    const lifecycleGrandchild = await services.projects.create({ name: "Lifecycle grandchild", parentId: lifecycleChild.id }, { source: "BROWSER_TEST" });
+    const lifecycleRecord = await services.records.create({ type: "note", title: "Record shared across projects" }, { source: "BROWSER_TEST" });
+    const otherLifecycleProject = await services.projects.create({ name: "Other lifecycle project" }, { source: "BROWSER_TEST" });
+    await services.projects.addRecord(lifecycleParent.id, lifecycleRecord.id, {
+      expectedProjectVersion: 1, expectedRecordVersion: 1, source: "BROWSER_TEST"
+    });
+    await services.projects.addRecord(otherLifecycleProject.id, lifecycleRecord.id, {
+      expectedProjectVersion: 1, expectedRecordVersion: 2, source: "BROWSER_TEST"
+    });
+    const archivedLifecycleParent = await services.projects.archive(lifecycleParent.id, {
+      expectedVersion: 2, source: "BROWSER_TEST"
+    });
+    const afterArchiveRecord = await services.records.get(lifecycleRecord.id);
+    const afterArchiveChild = await services.projects.get(lifecycleChild.id);
+    check("archiving a project preserves member records and child project lifecycle",
+      archivedLifecycleParent.lifecycleState === "ARCHIVED" &&
+      afterArchiveRecord.lifecycleState === "ACTIVE" &&
+      afterArchiveRecord.projectIds.includes(lifecycleParent.id) &&
+      afterArchiveRecord.projectIds.includes(otherLifecycleProject.id) &&
+      afterArchiveChild.lifecycleState === "ACTIVE" &&
+      afterArchiveChild.parentId === lifecycleParent.id);
+    const trashedLifecycleParent = await services.projects.trash(lifecycleParent.id, {
+      expectedVersion: 3, source: "BROWSER_TEST"
+    });
+    const trashedDetail = await services.projectQueries.getDetail(lifecycleParent.id);
+    check("trashing a project preserves its recoverable hierarchy and memberships",
+      trashedLifecycleParent.lifecycleState === "TRASHED" &&
+      trashedDetail.childProjects.some((item) => item.id === lifecycleChild.id) &&
+      trashedDetail.records.some((item) => item.id === lifecycleRecord.id));
+    const restoredLifecycleParent = await services.projects.restore(lifecycleParent.id, {
+      expectedVersion: 4, source: "BROWSER_TEST"
+    });
+    const restoredDetail = await services.projectQueries.getDetail(lifecycleParent.id);
+    check("restoring a project makes its existing hierarchy and record memberships available again",
+      restoredLifecycleParent.lifecycleState === "ACTIVE" &&
+      restoredDetail.childProjects.some((item) => item.id === lifecycleChild.id) &&
+      restoredDetail.records.some((item) => item.id === lifecycleRecord.id) &&
+      (await services.projects.get(lifecycleGrandchild.id)).parentId === lifecycleChild.id);
+
     const progressParent = await services.projects.create({ name: "Progress parent" }, { source: "BROWSER_TEST" });
     const progressChild = await services.projects.create({ name: "Progress child", parentId: progressParent.id }, { source: "BROWSER_TEST" });
     const doneRecord = await services.records.create({ type: "task", title: "Completed task", status: "COMPLETED" }, { source: "BROWSER_TEST" });
