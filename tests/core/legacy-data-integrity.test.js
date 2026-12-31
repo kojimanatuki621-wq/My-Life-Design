@@ -12,11 +12,11 @@ test("legacy integrity inspection detects duplicate ids and broken plan referenc
     plans: [
       { id: "p1", period: "YEARLY", parentId: "p2" },
       { id: "p2", period: "MONTHLY", parentId: "p1", goalId: "missing" },
-      { id: "p1", period: "WEEKLY" }
     ],
     habits: [],
+    tasks: [{ id: "t1" }, { id: "t1" }],
     habitRecords: [{ id: "hr1", habitId: "h1", date: "2026-01-01" }, { id: "hr2", habitId: "h1", date: "2026-01-01" }],
-    tasks: [], journals: [], reviews: [], selfAnalysis: [], growthRecords: [],
+    journals: [], reviews: [], selfAnalysis: [], growthRecords: [],
     collection: [{ id: "c1", tags: ["music", "music"] }],
     activityHistory: [], editHistory: [], goalHistory: [],
     philosophy: { values: [], conflicts: [] },
@@ -25,7 +25,7 @@ test("legacy integrity inspection detects duplicate ids and broken plan referenc
   const report = service.inspect(snapshot);
   assert.equal(report.readOnly, true);
   assert.equal(report.scope, "LEGACY_APPLICATION_DATA");
-  assert.ok(report.findings.some(x => x.code === "DUPLICATE_ENTITY_ID" && x.entityId === "p1"));
+  assert.ok(report.findings.some(x => x.code === "DUPLICATE_ENTITY_ID" && x.entityId === "t1"));
   assert.ok(report.findings.some(x => x.code === "MISSING_MILESTONE_GOAL"));
   assert.ok(report.findings.some(x => x.code === "MISSING_PLAN_GOAL"));
   assert.ok(report.findings.some(x => x.code === "PLAN_HIERARCHY_CYCLE"));
