@@ -113,3 +113,23 @@ cannot be persisted, restore is aborted before the application snapshot is
 changed. This substantially improves crash recovery, but abrupt device loss,
 browser storage eviction, or unavailable/corrupted IndexedDB can still prevent
 automatic recovery; users should retain exported backup files independently.
+
+## Expanded media and trash inspection
+
+The legacy inspector now optionally accepts the IndexedDB media records as a
+second argument. The Settings > Data Integrity action reads the current media
+store and passes those records to the inspector. It checks for malformed media
+records (including missing/non-Blob/empty payloads and unsupported image MIME
+types), duplicate media IDs, a missing profile-image reference, and stored
+media not referenced by the current profile-image field.
+
+Unreferenced media is reported as a warning only. The current legacy UI exposes
+a profile image reference but does not establish that no other future or
+historical feature can refer to media, so the inspector must not delete these
+records automatically. The inspector does not yet decode image formats or
+verify full binary signatures.
+
+The inspector also checks known trash types against their corresponding active
+collection. If the same record ID appears in both places, it reports a warning
+for manual review; it does not assume which copy is authoritative. Unknown
+trash types and historical snapshots remain untouched.
