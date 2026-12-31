@@ -79,6 +79,14 @@ export class ProjectService {
     return updated;
   }
 
+  moveProject(projectId, newParentId = null, options = {}) {
+    if (typeof projectId !== "string" || !projectId.trim()) throw new TypeError("Project id is required.");
+    if (newParentId !== null && (typeof newParentId !== "string" || !newParentId.trim())) {
+      throw new TypeError("newParentId must be null or a non-empty string.");
+    }
+    return this.update(projectId, { parentId: newParentId }, options);
+  }
+
   addRecord(projectId, recordId, options = {}) {
     return this.#changeRecordMembership(projectId, recordId, "ADD", options);
   }
