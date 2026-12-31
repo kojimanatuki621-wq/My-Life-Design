@@ -79,3 +79,17 @@ atomic within IndexedDB, stage the localStorage replacement until media writes
 succeed, and provide recovery if a cross-store operation fails. The current
 preflight does not guarantee semantic correctness of every record or verify
 that decoded media bytes are valid images.
+
+The restore coordinator now captures the prior localStorage snapshot and media
+records in memory, requires the current-state export to complete, writes the
+new application snapshot, and replaces the media object store in one IndexedDB
+readwrite transaction (clear + put). If either write path reports an error, it
+attempts to restore both prior snapshots and reports explicitly if rollback
+also fails. The current media store is not modified by a sequence of individual
+transactions anymore.
+
+This improves failure handling but is not a true atomic commit across
+localStorage and IndexedDB. A browser/process crash between the two storage
+commits can still leave them temporarily out of sync; a durable cross-store
+recovery journal is a remaining hardening task. The in-memory rollback also
+cannot recover from abrupt process termination.
