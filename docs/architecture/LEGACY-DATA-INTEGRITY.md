@@ -35,12 +35,21 @@ localStorage, IndexedDB, or application state.
   broken references.
 - Media existence and binary integrity are not checked by this inspector.
 
-## Repair boundary
+## Repair preview boundary
 
-This legacy inspector is report-only. It does not generate executable repair
-operations and it never modifies the current application snapshot. Any repair
-workflow must be designed separately, show the proposed changes, require
-explicit confirmation, and preserve a recoverable backup.
+The screen can generate an advisory preview for each finding. It classifies
+the issue and describes a recommended manual action. These are not exact
+before/after data diffs: the current legacy records do not yet have a verified,
+centralized repair adapter.
+
+Every preview operation is marked `REVIEW_REQUIRED`,
+`requiresConfirmation: true`, and `executable: false`. The preview never
+changes the current application snapshot. No repair button is provided.
+
+A future repair workflow must first establish exact before/after values, validate
+all affected references, preserve a recoverable backup, and require explicit
+confirmation for each operation. Ambiguous duplicates must remain manual-review
+items.
 
 The newer Core `DataIntegrityService` remains available for the future
 Core-backed persistence layer. It must not be connected to the current UI as
