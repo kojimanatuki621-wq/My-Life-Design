@@ -113,6 +113,27 @@ export async function runProjectSystemBrowserTests() {
     check("unknown record statuses are excluded instead of counted as zero", untrackedProgress.value === null &&
       untrackedProgress.trackedCount === 0 && untrackedProgress.ignoredRecords.length === 1);
 
+    const sourceParent = await services.projects.create({ name: "Move source" }, { source: "BROWSER_TEST" });
+    const destinationParent = await services.projects.create({ name: "Move destination" }, { source: "BROWSER_TEST" });
+    const movableChild = await services.projects.create({ name: "Movable child", parentId: sourceParent.id }, { source: "BROWSER_TEST" });
+    const movedChild = await services.projects.moveProject(movableChild.id, destinationParent.id, {
+      expectedVersion: 1, source: "BROWSER_TEST"
+    });
+    check("child project can be moved to another parent", movedChild.parentId === destinationParent.id && movedChild.version === 2);
+    const destinationChildren = await services.projectQueries.getChildren(destinationParent.id);
+    check("child project query reflects the new parent", destinationChildren.some((item) => item.id === movableChild.id));
+    const detachedChild = await services.projects.moveProject(movableChild.id, null, {
+      expectedVersion: 2, source: "BROWSER_TEST"
+    });
+    check("child project can be detached to the root", detachedChild.parentId === null && detachedChild.version === 3);
+    let moveCycleRejected = false;
+    try {
+      await services.projects.moveProject(destinationParent.id, movableChild.id, {
+        expectedVersion: 1, source: "BROWSER_TEST"
+      });
+    } catch (error) { moveCycleRejected = /cycle/.test(error.message); }
+    check("moving a project cannot create a hierarchy cycle", moveCycleRejected);
+
     return { passed: results.length, failed: 0, results };
   } finally {
     manager.close();
