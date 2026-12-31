@@ -35,3 +35,16 @@ test("project validator checks status, hierarchy reference shape, and progress r
 test("project service requires a database manager", () => {
   assert.throws(() => new ProjectService(), /DatabaseManager/);
 });
+
+test("bulk project membership validates ids before opening a transaction", async () => {
+  const service = new ProjectService({
+    databaseManager: {
+      database: { transaction() { throw new Error("Transaction should not start for invalid input."); } },
+      repositories: { projects: {} }
+    }
+  });
+  await assert.rejects(service.addRecords("p1", []), /non-empty array/);
+  await assert.rejects(service.addRecords("p1", ["r1", "r1"]), /duplicates/);
+  await assert.rejects(service.removeRecords("p1", [""]), /non-empty array/);
+  await assert.rejects(service.addRecords("p1", ["r1"], { expectedRecordVersions: [] }), /must be an object/);
+});
