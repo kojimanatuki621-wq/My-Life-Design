@@ -273,7 +273,8 @@ if($('runLegacyIntegrity'))$('runLegacyIntegrity').onclick=async()=>{
  target.innerHTML='<p class="page-intro">検査中…</p>';
  try{
   if(!window.LegacyDataIntegrityService)throw new Error('検査サービスを読み込めませんでした。');
-  const mediaRecords=await idbAll();\n  const report=window.LegacyDataIntegrityService.inspect(data,mediaRecords);
+  const mediaRecords=await idbAll();
+  const report=window.LegacyDataIntegrityService.inspect(data,mediaRecords);
   const preview=window.LegacyDataIntegrityService.createRepairPreview(report);
   const inspected=Object.values(report.inspected).reduce((sum,value)=>sum+value,0);
   const stamp=new Date(report.inspectedAt).toLocaleString('ja-JP');
