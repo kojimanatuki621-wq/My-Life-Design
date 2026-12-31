@@ -12,6 +12,11 @@
     ['rewards', 'catalog'], ['rewards', 'achievements'], ['rewards', 'events']
   ];
 
+  const ENTITY_COLLECTION = Object.freeze({
+    MILESTONE: 'milestones', PLAN: 'plans', HABIT_RECORD: 'habitRecords',
+    COLLECTION: 'collection'
+  });
+
   const REPAIR_GUIDANCE = Object.freeze({
     DUPLICATE_ENTITY_ID: { category: 'IDの重複', action: '同じIDを持つ項目の内容・参照先を比較し、どちらを残すか確認する。自動削除や自動改番はしない。' },
     MISSING_ENTITY_ID: { category: 'IDの欠落', action: '該当項目が他の記録から参照されていないか確認し、必要なら新しいIDを割り当てる。' },
@@ -39,7 +44,9 @@
       };
       return {
         id: 'review-' + index,
+        findingId: finding.findingId,
         findingCode: finding.code,
+        sourcePath: finding.sourcePath,
         entityType: finding.entityType,
         entityId: finding.entityId ?? null,
         severity: finding.severity,
@@ -66,8 +73,15 @@
 
     const findings = [];
     const collections = {};
-    const add = (code, entityType, entityId, message, severity = 'ERROR') => {
-      findings.push({ code, entityType, entityId: entityId ?? null, message, severity, repairable: false });
+    const add = (code, entityType, entityId, message, severity = 'ERROR', sourcePath = null) => {
+      const resolvedPath = sourcePath || ENTITY_COLLECTION[entityType] ||
+        (entityType === 'SYSTEM' && typeof entityId === 'string' ? entityId : null);
+      findings.push({
+        findingId: 'legacy-finding-' + (findings.length + 1),
+        code, entityType, entityId: entityId ?? null,
+        sourcePath: resolvedPath,
+        message, severity, repairable: false
+      });
     };
     const readCollection = (path, owner, key) => {
       const value = owner?.[key];
