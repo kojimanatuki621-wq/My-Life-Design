@@ -19,6 +19,7 @@ export class RecordValidator {
         errors.push(`Record ${field} must be an array of non-empty strings.`);
       }
     }
+    if (Array.isArray(record.projectIds) && new Set(record.projectIds).size !== record.projectIds.length) errors.push("Record projectIds must not contain duplicates.");
     if (record.favorite !== undefined && typeof record.favorite !== "boolean") errors.push("Record favorite must be a boolean.");
     if (!isLifecycleState(record.lifecycleState)) errors.push("Record lifecycleState is invalid.");
     if (!record.data || typeof record.data !== "object" || Array.isArray(record.data)) errors.push("Record data must be an object.");
