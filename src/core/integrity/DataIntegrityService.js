@@ -132,9 +132,10 @@ export class DataIntegrityService {
     const recordById = new Map(records.map((item) => [item.id, item]));
     const projectById = new Map(projects.map((item) => [item.id, item]));
     const findings = [];
-    const add = (code, entityType, entityId, message, severity = "ERROR") =>
+    const add = (code, entityType, entityId, message, severity = "ERROR") => {
       const entity = entityType === "RECORD" ? records.find((item) => item.id === entityId) : null;
       findings.push({ code, entityType, entityId, entityVersion: entity?.version ?? null, message, severity, repairable: false });
+    };
 
     for (const record of records) {
       if (Array.isArray(record.projectIds)) {
