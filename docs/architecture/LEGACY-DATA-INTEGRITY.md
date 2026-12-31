@@ -133,3 +133,24 @@ The inspector also checks known trash types against their corresponding active
 collection. If the same record ID appears in both places, it reports a warning
 for manual review; it does not assume which copy is authoritative. Unknown
 trash types and historical snapshots remain untouched.
+
+## Repair preview classification
+
+The legacy repair preview now distinguishes SAFE_CANDIDATE from
+REVIEW_REQUIRED, but every operation remains non-executable. The only
+currently recognized safe candidate is an exact duplicate-tag cleanup on a
+collection item whose ID resolves to exactly one item and whose tags are all
+strings. Its preview shows the exact before/after tag arrays and the number of
+removed duplicate entries, preserving first-seen order.
+
+If the item ID is ambiguous, the tags are malformed, or any other finding is
+involved, the operation remains REVIEW_REQUIRED. ID collisions, broken
+references, plan hierarchy issues, media findings, and trash collisions never
+receive automatic repair proposals. Preview generation is read-only and does
+not mutate the supplied snapshot.
+
+This is classification and diff preview only, not an execution workflow. A
+future executor must re-inspect immediately before applying a confirmed change,
+verify the target has not changed since preview, create and verify a recoverable
+backup, and record an audit trail. No such executor is connected to the legacy
+UI at this stage.
