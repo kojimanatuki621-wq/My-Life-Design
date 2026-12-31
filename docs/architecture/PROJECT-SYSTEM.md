@@ -20,6 +20,7 @@ Projects are first-class containers for organizing work across multiple canonica
 - Project lifecycle changes affect only the target project. They do not cascade to child projects or member records.
 - Record memberships remain in `record.projectIds` while a project is archived or trashed. Restoring the project makes those existing relationships available again; it does not recreate or modify records.
 - Child projects retain their `parentId` when a parent is archived or trashed. The hierarchy remains recoverable, and the parent can be restored without rebuilding the tree.
+- Restoring a nested project verifies its entire ancestor chain. Restoration is rejected while any ancestor is trashed; restore the ancestor first. Archived ancestors are allowed, matching the existing hierarchy rules for project creation and movement.
 - Because records can belong to multiple projects, changing a project's lifecycle must never change the lifecycle of its member records. Record archive/trash/restore remains an independent record-level operation.
 
 ## Current scope
