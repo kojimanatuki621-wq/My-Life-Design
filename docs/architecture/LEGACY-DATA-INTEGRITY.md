@@ -93,3 +93,28 @@ localStorage and IndexedDB. A browser/process crash between the two storage
 commits can still leave them temporarily out of sync; a durable cross-store
 recovery journal is a remaining hardening task. The in-memory rollback also
 cannot recover from abrupt process termination.
+
+## Durable restore recovery journal
+
+The legacy media IndexedDB database is upgraded to version 2 and gains a
+`restoreJournal` object store. Before changing either persistence area, the
+restore coordinator stores a durable `PREPARED` journal containing the
+previous and intended localStorage snapshots plus previous and intended media
+records. It then writes the new localStorage snapshot and commits the media
+replacement together with a `MEDIA_COMMITTED` journal state in one IndexedDB
+transaction.
+
+At application startup, recovery runs immediately after opening IndexedDB and
+before loading the primary localStorage snapshot:
+- `PREPARED`: restore the previous data and media, then clear the journal.
+- `MEDIA_COMMITTED`: ensure the intended data snapshot is present, then clear
+  the journal.
+
+The journal remains in place if recovery fails, allowing a later startup to
+retry. Invalid journal states stop automatic recovery rather than guessing.
+Because the journal temporarily contains both old and new media records, the
+restore may require substantial additional IndexedDB quota. If the journal
+cannot be persisted, restore is aborted before the application snapshot is
+changed. This substantially improves crash recovery, but abrupt device loss,
+browser storage eviction, or unavailable/corrupted IndexedDB can still prevent
+automatic recovery; users should retain exported backup files independently.
