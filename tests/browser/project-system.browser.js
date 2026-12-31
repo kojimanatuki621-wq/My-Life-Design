@@ -220,27 +220,31 @@ export async function runProjectSystemBrowserTests() {
     const trashedIndependentRecord = await services.records.trash(independentRecord.id, {
       expectedVersion: 3, source: "BROWSER_TEST"
     });
-    const progressWhileRecordTrashed = await services.projectProgress.getProgress(sharedActiveProject.id);\n    const trashedProjectRecordQuery = await services.projectQueries.getRecords(independentProject.id);
+    const progressWhileRecordTrashed = await services.projectProgress.getProgress(sharedActiveProject.id);
+    const trashedProjectRecordQuery = await services.projectQueries.getRecords(independentProject.id);
     const trashedRecordQuery = await services.projectQueries.getRecords(independentProject.id, { lifecycleState: "TRASHED" });
     check("record trash preserves project memberships while active project queries hide it",
       trashedIndependentProject.lifecycleState === "TRASHED" &&
       trashedIndependentRecord.lifecycleState === "TRASHED" &&
       trashedIndependentRecord.projectIds.includes(independentProject.id) &&
       trashedIndependentRecord.projectIds.includes(sharedActiveProject.id) &&
-      trashedProjectRecordQuery.length === 0 && trashedRecordQuery.some((item) => item.id === independentRecord.id) &&\n      progressWhileRecordTrashed.value === null && progressWhileRecordTrashed.trackedCount === 0);
+      trashedProjectRecordQuery.length === 0 && trashedRecordQuery.some((item) => item.id === independentRecord.id) &&
+      progressWhileRecordTrashed.value === null && progressWhileRecordTrashed.trackedCount === 0);
     const restoredIndependentRecord = await services.records.restore(independentRecord.id, {
       expectedVersion: 4, source: "BROWSER_TEST"
     });
     const activeProjectRecordsAfterRecordRestore = await services.projectQueries.getRecords(sharedActiveProject.id);
     const trashedProjectRecordsAfterRecordRestore = await services.projectQueries.getRecords(independentProject.id);
-    const independentProjectDetail = await services.projectQueries.getDetail(independentProject.id);\n    const progressAfterRecordRestore = await services.projectProgress.getProgress(sharedActiveProject.id);
+    const independentProjectDetail = await services.projectQueries.getDetail(independentProject.id);
+    const progressAfterRecordRestore = await services.projectProgress.getProgress(sharedActiveProject.id);
     check("record can be restored while one linked project remains trashed",
       restoredIndependentRecord.lifecycleState === "ACTIVE" &&
       restoredIndependentRecord.projectIds.includes(independentProject.id) &&
       restoredIndependentRecord.projectIds.includes(sharedActiveProject.id) &&
       activeProjectRecordsAfterRecordRestore.some((item) => item.id === independentRecord.id) &&
       trashedProjectRecordsAfterRecordRestore.some((item) => item.id === independentRecord.id) &&
-      independentProjectDetail.recordCounts.ACTIVE === 1 &&\n      progressAfterRecordRestore.value === 0 && progressAfterRecordRestore.trackedCount === 1 &&
+      independentProjectDetail.recordCounts.ACTIVE === 1 &&
+      progressAfterRecordRestore.value === 0 && progressAfterRecordRestore.trackedCount === 1 &&
       (await services.projects.get(independentProject.id)).version === projectVersionBeforeRecordLifecycle);
     const restoredIndependentProject = await services.projects.restore(independentProject.id, {
       expectedVersion: 3, source: "BROWSER_TEST"
