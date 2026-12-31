@@ -22,6 +22,7 @@ test("record validator accepts valid records and rejects malformed common fields
   const record = createRecord({ type: "journal", title: "Today" }, { id: "r2", now });
   assert.deepEqual(RecordValidator.validate(record), { valid: true, errors: [] });
   assert.equal(RecordValidator.validate({ ...record, projectIds: "p1" }).valid, false);
+  assert.equal(RecordValidator.validate({ ...record, projectIds: ["p1", "p1"] }).valid, false);
   assert.equal(RecordValidator.validate({ ...record, lifecycleState: "DELETED" }).valid, false);
 });
 
@@ -44,4 +45,25 @@ test("record service creates a record and history entry in one transaction", asy
   assert.equal(calls[1].name, "records");
   assert.equal(calls[2].name, "history");
   assert.equal(calls[2].value.action, "RECORD_CREATED");
+});
+
+test("record service reserves project membership changes for ProjectService", async () => {
+  let transactionCalls = 0;
+  const service = new RecordService({
+    databaseManager: {
+      database: { transaction: async () => { transactionCalls += 1; } },
+      repositories: { records: { get: async () => null, getAll: async () => [] } }
+    },
+    clock: () => now,
+    idFactory: () => "generated"
+  });
+  await assert.rejects(
+    service.create({ type: "note", title: "Invalid direct membership", projectIds: ["missing-project"] }),
+    /Project membership must be assigned through ProjectService/
+  );
+  await assert.rejects(
+    service.update("r1", { projectIds: ["missing-project"] }),
+    /project membership cannot be changed through update/
+  );
+  assert.equal(transactionCalls, 0);
 });
