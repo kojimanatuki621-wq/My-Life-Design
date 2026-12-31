@@ -32,6 +32,7 @@ export class DataIntegrityService {
         findingCode: finding.code,
         entityType: finding.entityType,
         entityId: finding.entityId,
+        observedVersion: finding.entityVersion ?? null,
         classification: safeCandidate ? "SAFE_CANDIDATE" : "REVIEW_REQUIRED",
         proposedAction: actionByCode[finding.code] ?? "Investigate manually; no automatic change is proposed.",
         requiresConfirmation: true,
@@ -95,7 +96,7 @@ export class DataIntegrityService {
       }
 
       const record = await this.recordService.get(operation.entityId);
-      if (!record || !Array.isArray(record.tags) || new Set(record.tags).size === record.tags.length) {
+      if (!record || record.version !== operation.observedVersion || !Array.isArray(record.tags) || new Set(record.tags).size === record.tags.length) {
         results.push({ operationId: operation.operationId, status: "STALE_OR_ALREADY_RESOLVED" });
         continue;
       }
@@ -132,7 +133,8 @@ export class DataIntegrityService {
     const projectById = new Map(projects.map((item) => [item.id, item]));
     const findings = [];
     const add = (code, entityType, entityId, message, severity = "ERROR") =>
-      findings.push({ code, entityType, entityId, message, severity, repairable: false });
+      const entity = entityType === "RECORD" ? records.find((item) => item.id === entityId) : null;
+      findings.push({ code, entityType, entityId, entityVersion: entity?.version ?? null, message, severity, repairable: false });
 
     for (const record of records) {
       if (Array.isArray(record.projectIds)) {
