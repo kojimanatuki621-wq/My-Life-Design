@@ -18,7 +18,7 @@ export class CoreServices {
     this.projects = new ProjectService(shared);
     this.projectProgress = new ProjectProgressService({ databaseManager });
     this.projectQueries = new ProjectQueryService({ databaseManager });
-    this.integrity = new DataIntegrityService({ databaseManager });
+    this.integrity = new DataIntegrityService({ databaseManager, recordService: this.records });
     Object.freeze(this);
   }
 }
