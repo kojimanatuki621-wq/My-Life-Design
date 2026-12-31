@@ -120,3 +120,48 @@ test("legacy integrity inspection detects trash snapshots duplicated in active r
   const report = service.inspect(snapshot);
   assert.ok(report.findings.some(x => x.code === "TRASH_ACTIVE_DUPLICATE" && x.entityId === "journal-1"));
 });
+
+
+test("repair preview shows exact before and after values for unique duplicate tags without mutating data", () => {
+  const snapshot = {
+    goals: [], milestones: [], plans: [], habits: [], habitRecords: [],
+    tasks: [], journals: [], reviews: [], selfAnalysis: [], growthRecords: [],
+    collection: [{ id: "c-safe", tags: ["music", "music", "art", "music"] }],
+    activityHistory: [], editHistory: [], goalHistory: [], trash: [],
+    philosophy: { values: [], valueHistory: [], conflicts: [] },
+    rewards: { catalog: [], achievements: [], events: [] }
+  };
+  const original = structuredClone(snapshot.collection[0].tags);
+  const report = service.inspect(snapshot);
+  const preview = service.createRepairPreview(report, snapshot);
+  const operation = preview.operations.find(x => x.findingCode === "DUPLICATE_COLLECTION_TAG");
+  assert.equal(operation.classification, "SAFE_CANDIDATE");
+  assert.deepEqual(operation.before, ["music", "music", "art", "music"]);
+  assert.deepEqual(operation.after, ["music", "art"]);
+  assert.equal(operation.affectedCount, 2);
+  assert.equal(operation.executable, false);
+  assert.deepEqual(snapshot.collection[0].tags, original);
+  assert.equal(preview.summary.safeCandidates, 1);
+  assert.equal(preview.summary.reviewRequired, 0);
+});
+
+test("repair preview keeps duplicate-tag findings in manual review when IDs are ambiguous", () => {
+  const snapshot = {
+    goals: [], milestones: [], plans: [], habits: [], habitRecords: [],
+    tasks: [], journals: [], reviews: [], selfAnalysis: [], growthRecords: [],
+    collection: [
+      { id: "c-ambiguous", tags: ["music", "music"] },
+      { id: "c-ambiguous", tags: ["art", "art"] }
+    ],
+    activityHistory: [], editHistory: [], goalHistory: [], trash: [],
+    philosophy: { values: [], valueHistory: [], conflicts: [] },
+    rewards: { catalog: [], achievements: [], events: [] }
+  };
+  const report = service.inspect(snapshot);
+  const preview = service.createRepairPreview(report, snapshot);
+  const tagOperation = preview.operations.find(x => x.findingCode === "DUPLICATE_COLLECTION_TAG");
+  assert.equal(tagOperation.classification, "REVIEW_REQUIRED");
+  assert.equal(tagOperation.before, null);
+  assert.equal(tagOperation.after, null);
+  assert.equal(tagOperation.executable, false);
+});
