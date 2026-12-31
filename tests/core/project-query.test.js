@@ -49,3 +49,12 @@ test("query service rejects invalid filters and missing projects", async () => {
   await assert.rejects(service.getRecords("missing"), /Project not found/);
   await assert.rejects(service.getDetail(""), /Project id/);
 });
+
+test("getChildren filters, sorts, and limits direct child projects", async () => {
+  const service = makeService();
+  const children = await service.getChildren("p1", { sortBy: "name", order: "desc" });
+  assert.deepEqual(children.map((item) => item.id), ["p2"]);
+  assert.deepEqual(await service.getChildren("p2"), []);
+  await assert.rejects(service.getChildren("missing"), /Project not found/);
+  await assert.rejects(service.getChildren("p1", { sortBy: "unknown" }), /sortBy/);
+});
