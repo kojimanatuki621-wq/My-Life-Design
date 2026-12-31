@@ -27,7 +27,7 @@ test("relation create verifies both records and atomically adds relation and his
   const operations = [];
   const db = { transaction: async (stores, mode, callback) => {
     operations.push({ stores, mode });
-    const tx = { objectStore: (name) => ({ get: (id) => { operations.push({ op: "get", name, id }); const req = {}; queueMicrotask(() => { req.result = { id }; req.onsuccess?.(); }); return req; }, getAll: () => { const req = {}; queueMicrotask(() => { req.result = []; req.onsuccess?.(); }); return req; }, add: (value) => { operations.push({ op: "add", name, value }); return {}; } }) };
+    const tx = { objectStore: (name) => ({ get: (id) => { operations.push({ op: "get", name, id }); const req = {}; queueMicrotask(() => { req.result = { id }; req.onsuccess?.(); }); return req; }, getAll: () => { const req = {}; queueMicrotask(() => { req.result = []; req.onsuccess?.(); }); return req; }, add: (value) => { operations.push({ op: "add", name, value }); const req = {}; queueMicrotask(() => req.onsuccess?.()); return req; } }) };
     await callback(tx);
   } };
   const manager = { database: db, repositories: { relations: {} } };
