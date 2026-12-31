@@ -47,3 +47,10 @@ Manual mode displays `manualProgress` while still returning `computedValue` for 
 - `getDetail(projectId, options)` bundles the project, its parent, active child projects, visible member records, lifecycle counts for all member records, and the current progress result.
 
 The query service does not duplicate or mutate records. Archived and trashed records remain included in lifecycle counts, but are hidden from the default record list. Pass `lifecycleState: null` to `getRecords` to include every lifecycle state; `getDetail` uses `recordLifecycleState: null` for the equivalent behavior.
+
+
+## Project hierarchy operations
+
+`ProjectService.moveProject(projectId, newParentId, options)` provides an explicit operation for moving a project beneath another parent or detaching it to the root by passing `null`. It delegates to the validated versioned update path, so parent existence, trashed-parent checks, cycle prevention, optimistic concurrency, and immutable HISTORY recording remain consistent.
+
+`CoreServices.projectQueries.getChildren(projectId, options)` returns direct child projects only. It supports lifecycle filtering (ACTIVE by default), name/createdAt/updatedAt sorting, order, and result limits. It does not flatten descendants.
