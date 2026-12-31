@@ -72,3 +72,51 @@ test("legacy integrity repair preview is advisory and never executable", () => {
   assert.ok(preview.operations.every(x => x.requiresConfirmation === true));
   assert.throws(() => service.createRepairPreview({ findings: [] }), /report is required/);
 });
+
+
+test("legacy integrity inspection detects missing and unreferenced profile media", () => {
+  const snapshot = {
+    profile: { profileImageId: "missing-image" },
+    goals: [], milestones: [], plans: [], habits: [], habitRecords: [],
+    tasks: [], journals: [], reviews: [], selfAnalysis: [], growthRecords: [],
+    collection: [], activityHistory: [], editHistory: [], goalHistory: [], trash: [],
+    philosophy: { values: [], valueHistory: [], conflicts: [] },
+    rewards: { catalog: [], achievements: [], events: [] }
+  };
+  const report = service.inspect(snapshot, [
+    { id: "unused-image", blob: new Blob(["image"], { type: "image/png" }) }
+  ]);
+  assert.ok(report.findings.some(x => x.code === "MISSING_PROFILE_MEDIA" && x.entityId === "missing-image"));
+  assert.ok(report.findings.some(x => x.code === "ORPHAN_MEDIA" && x.entityId === "unused-image"));
+});
+
+test("legacy integrity inspection detects invalid and duplicate media records", () => {
+  const snapshot = {
+    profile: { profileImageId: "photo-1" },
+    goals: [], milestones: [], plans: [], habits: [], habitRecords: [],
+    tasks: [], journals: [], reviews: [], selfAnalysis: [], growthRecords: [],
+    collection: [], activityHistory: [], editHistory: [], goalHistory: [], trash: [],
+    philosophy: { values: [], valueHistory: [], conflicts: [] },
+    rewards: { catalog: [], achievements: [], events: [] }
+  };
+  const valid = { id: "photo-1", blob: new Blob(["image"], { type: "image/png" }) };
+  const report = service.inspect(snapshot, [
+    valid, { ...valid }, { id: "bad", blob: new Blob(["x"], { type: "text/plain" }) }
+  ]);
+  assert.ok(report.findings.some(x => x.code === "DUPLICATE_MEDIA_ID"));
+  assert.ok(report.findings.some(x => x.code === "INVALID_MEDIA_RECORD" && x.entityId === "bad"));
+});
+
+test("legacy integrity inspection detects trash snapshots duplicated in active records", () => {
+  const snapshot = {
+    goals: [], milestones: [], plans: [], habits: [], habitRecords: [],
+    tasks: [], journals: [{ id: "journal-1", title: "active" }],
+    reviews: [], selfAnalysis: [], growthRecords: [], collection: [],
+    activityHistory: [], editHistory: [], goalHistory: [],
+    trash: [{ id: "journal-1", trashType: "journal", title: "deleted snapshot" }],
+    philosophy: { values: [], valueHistory: [], conflicts: [] },
+    rewards: { catalog: [], achievements: [], events: [] }
+  };
+  const report = service.inspect(snapshot);
+  assert.ok(report.findings.some(x => x.code === "TRASH_ACTIVE_DUPLICATE" && x.entityId === "journal-1"));
+});
