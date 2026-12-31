@@ -17,6 +17,10 @@ Projects are first-class containers for organizing work across multiple canonica
 - Self-parenting and hierarchy cycles are rejected.
 - Updates support expected-version checks.
 - Archive/trash are lifecycle states, not workflow statuses; permanent deletion is intentionally not part of this service.
+- Project lifecycle changes affect only the target project. They do not cascade to child projects or member records.
+- Record memberships remain in `record.projectIds` while a project is archived or trashed. Restoring the project makes those existing relationships available again; it does not recreate or modify records.
+- Child projects retain their `parentId` when a parent is archived or trashed. The hierarchy remains recoverable, and the parent can be restored without rebuilding the tree.
+- Because records can belong to multiple projects, changing a project's lifecycle must never change the lifecycle of its member records. Record archive/trash/restore remains an independent record-level operation.
 
 ## Current scope
 This is the foundational project model and service. Project membership and automatic progress calculation are implemented; project dashboards and UI remain subsequent stages.
