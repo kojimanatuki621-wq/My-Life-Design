@@ -11,6 +11,13 @@
 ## Initial stores
 records, projects, relations, history, tags, attachments, settings, notifications, templates, system.
 
+## Repository layer
+- Generic Repository provides get, getAll, put, delete, and count.
+- Domain repositories add narrowly scoped index queries.
+- DatabaseManager creates one shared set of repositories for the application.
+- Repository methods return promises that settle with the enclosing transaction.
+- Transaction callbacks must enqueue IndexedDB requests synchronously; do not await network or unrelated asynchronous work inside an IndexedDB transaction callback.
+
 ## Safety
 - No store is deleted by the initial schema.
 - No old data is migrated or overwritten in this phase.
@@ -18,4 +25,4 @@ records, projects, relations, history, tags, attachments, settings, notification
 - A future migration must be backed up, validated, and tested before release.
 
 ## Current limitation
-This phase provides the storage engine, schema, generic repository, transaction wrapper, and common-record validation. Domain-specific repositories, history recording, backup/restore, and app integration are later tasks.
+The Node CI currently tests schema, validation, migration ordering, and repository wiring. It does not emulate a browser IndexedDB engine yet. Real browser persistence, transaction rollback, quota, and multi-tab behavior still require dedicated browser tests.
