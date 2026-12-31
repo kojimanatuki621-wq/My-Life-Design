@@ -45,7 +45,7 @@
     TRASH_ACTIVE_DUPLICATE: { category: 'ゴミ箱と現役データの重複', action: '削除済みスナップショットと現役データを比較し、意図した復元・再作成か確認する。自動削除しない。' }
   });
 
-  function createRepairPreview(report) {
+  function createRepairPreview(report, snapshot = null) {
     if (!report || report.scope !== 'LEGACY_APPLICATION_DATA' || !Array.isArray(report.findings)) {
       throw new TypeError('A legacy integrity report is required.');
     }
@@ -54,6 +54,30 @@
         category: '要確認',
         action: 'データの意味と関連記録を確認してから対応方針を決める。'
       };
+      let classification = 'REVIEW_REQUIRED';
+      let before = null;
+      let after = null;
+      let affectedCount = 0;
+
+      // Exact duplicate string tags are the only currently recognized low-risk
+      // candidate. Ambiguous IDs or malformed tag values remain manual review.
+      if (finding.code === 'DUPLICATE_COLLECTION_TAG' &&
+          snapshot && Array.isArray(snapshot.collection) &&
+          typeof finding.entityId === 'string') {
+        const matches = snapshot.collection.filter(item => item && item.id === finding.entityId);
+        if (matches.length === 1 && Array.isArray(matches[0].tags) &&
+            matches[0].tags.every(tag => typeof tag === 'string')) {
+          const tags = matches[0].tags;
+          const uniqueTags = [...new Set(tags)];
+          if (uniqueTags.length < tags.length) {
+            classification = 'SAFE_CANDIDATE';
+            before = [...tags];
+            after = uniqueTags;
+            affectedCount = tags.length - uniqueTags.length;
+          }
+        }
+      }
+
       return {
         id: 'review-' + index,
         findingId: finding.findingId,
@@ -63,7 +87,13 @@
         entityId: finding.entityId ?? null,
         severity: finding.severity,
         category: guidance.category,
-        proposedAction: guidance.action,
+        proposedAction: classification === 'SAFE_CANDIDATE'
+          ? '完全一致する重複タグだけを、最初の出現順を保って1つにまとめる。'
+          : guidance.action,
+        classification,
+        before,
+        after,
+        affectedCount,
         status: 'REVIEW_REQUIRED',
         executable: false,
         requiresConfirmation: true
