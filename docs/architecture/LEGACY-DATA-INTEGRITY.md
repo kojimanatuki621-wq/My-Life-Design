@@ -154,3 +154,28 @@ future executor must re-inspect immediately before applying a confirmed change,
 verify the target has not changed since preview, create and verify a recoverable
 backup, and record an audit trail. No such executor is connected to the legacy
 UI at this stage.
+## Confirmed repair execution and crash recovery
+
+The legacy UI now exposes an execution button only for the narrowly classified
+exact duplicate-tag candidate. The user must open the preview and explicitly
+confirm the exact before/after arrays. The executor re-reads the current
+snapshot and rejects the operation if the target ID is no longer unique or
+its current tag array differs from the preview.
+
+Before writing the repaired snapshot, the executor stores a PREPARED journal
+in localStorage under the dedicated integrity-repair journal key. It writes
+the new snapshot and verifies it by reading it back. If writing or verification
+fails, it attempts to restore and verify the previous snapshot. The journal is
+cleared only after the write is verified, or after rollback is verified.
+
+At startup, after the existing restore journal recovery and before the app
+loads its primary snapshot, a pending integrity-repair journal is rolled back
+to its previous snapshot. An invalid journal blocks normal loading rather than
+guessing or overwriting data. This is a conservative rollback strategy; it
+does not attempt to resume a partially completed repair.
+
+Only exact duplicate string tags on a uniquely identified collection item
+are executable. Every other finding remains manual review. This executor is
+not a general-purpose repair engine and does not alter IDs, references, media,
+trash, history, or other collections. Browser storage eviction or corruption
+can still prevent recovery, so independent backup exports remain important.
