@@ -18,7 +18,7 @@ test("legacy integrity inspection detects duplicate ids and broken plan referenc
     habitRecords: [{ id: "hr1", habitId: "h1", date: "2026-01-01" }, { id: "hr2", habitId: "h1", date: "2026-01-01" }],
     journals: [], reviews: [], selfAnalysis: [], growthRecords: [],
     collection: [{ id: "c1", tags: ["music", "music"] }],
-    activityHistory: [], editHistory: [], goalHistory: [],
+    activityHistory: [], editHistory: [], goalHistory: [], trash: [{ id: "trash-1", trashType: "collection" }],
     philosophy: { values: [], conflicts: [] },
     rewards: { catalog: [], events: [] }
   };
@@ -33,6 +33,7 @@ test("legacy integrity inspection detects duplicate ids and broken plan referenc
   assert.ok(report.findings.some(x => x.code === "PLAN_HIERARCHY_CYCLE"));
   assert.ok(report.findings.some(x => x.code === "DUPLICATE_HABIT_DAY"));
   assert.ok(report.findings.some(x => x.code === "DUPLICATE_COLLECTION_TAG"));
+  assert.equal(report.inspected.trash, 1);
   assert.ok(report.findings.every(x => x.repairable === false));
 });
 
@@ -41,10 +42,11 @@ test("legacy inspection does not flag intentional habit history after deletion",
     goals: [], milestones: [], plans: [], habits: [],
     habitRecords: [{ id: "hr1", habitId: "deleted-habit", date: "2026-01-01" }],
     tasks: [], journals: [], reviews: [], selfAnalysis: [], growthRecords: [],
-    collection: [], activityHistory: [], editHistory: [], goalHistory: [],
+    collection: [], activityHistory: [], editHistory: [], goalHistory: [], trash: [],
     philosophy: { values: [], conflicts: [] }, rewards: { catalog: [], events: [] }
   });
   assert.equal(report.summary.total, 0);
+  assert.equal(report.inspected.trash, 0);
 });
 
 test("legacy inspection rejects invalid snapshots", () => {
