@@ -1,9 +1,10 @@
 export class DataIntegrityService {
-  constructor({ databaseManager } = {}) {
+  constructor({ databaseManager, recordService } = {}) {
     if (!databaseManager?.database || typeof databaseManager.database.transaction !== "function") {
       throw new TypeError("A DatabaseManager instance is required.");
     }
     this.database = databaseManager.database;
+    this.recordService = recordService ?? null;
   }
 
   createRepairPlan(report) {
@@ -48,6 +49,76 @@ export class DataIntegrityService {
         reviewRequired: operations.filter((item) => item.classification === "REVIEW_REQUIRED").length
       },
       operations
+    });
+  }
+
+  async executeRepairPlan(plan, { confirmedOperationIds = [] } = {}) {
+    if (!plan || plan.readOnly !== true || plan.executed !== false || !Array.isArray(plan.operations)) {
+      throw new TypeError("A valid, unexecuted repair preview is required.");
+    }
+    if (!Array.isArray(confirmedOperationIds) ||
+        confirmedOperationIds.some((id) => typeof id !== "string") ||
+        new Set(confirmedOperationIds).size !== confirmedOperationIds.length) {
+      throw new TypeError("confirmedOperationIds must be a unique array of operation ids.");
+    }
+    const operationIds = new Set(plan.operations.map((item) => item.operationId));
+    if (confirmedOperationIds.some((id) => !operationIds.has(id))) {
+      throw new Error("Confirmation contains an operation that is not in this repair plan.");
+    }
+    if (confirmedOperationIds.length && !this.recordService) {
+      throw new Error("RecordService is required to execute confirmed repairs.");
+    }
+
+    const results = [];
+    for (const operation of plan.operations) {
+      if (!confirmedOperationIds.includes(operation.operationId)) {
+        results.push({ operationId: operation.operationId, status: "NOT_CONFIRMED" });
+        continue;
+      }
+      if (operation.classification !== "SAFE_CANDIDATE" ||
+          operation.findingCode !== "DUPLICATE_RECORD_TAG" ||
+          operation.entityType !== "RECORD") {
+        results.push({ operationId: operation.operationId, status: "MANUAL_REVIEW_REQUIRED" });
+        continue;
+      }
+
+      // Re-inspect immediately before acting; never trust the old preview alone.
+      const freshReport = await this.inspect();
+      const stillPresent = freshReport.findings.some((finding) =>
+        finding.code === operation.findingCode &&
+        finding.entityType === operation.entityType &&
+        finding.entityId === operation.entityId
+      );
+      if (!stillPresent) {
+        results.push({ operationId: operation.operationId, status: "STALE_OR_ALREADY_RESOLVED" });
+        continue;
+      }
+
+      const record = await this.recordService.get(operation.entityId);
+      if (!record || !Array.isArray(record.tags) || new Set(record.tags).size === record.tags.length) {
+        results.push({ operationId: operation.operationId, status: "STALE_OR_ALREADY_RESOLVED" });
+        continue;
+      }
+      const tags = [...new Set(record.tags)];
+      try {
+        await this.recordService.update(record.id, { tags }, {
+          expectedVersion: record.version,
+          source: "SYSTEM",
+          reason: "Confirmed data-integrity repair: remove duplicate tags while preserving first-seen order."
+        });
+        results.push({ operationId: operation.operationId, status: "REPAIRED" });
+      } catch (error) {
+        if (error?.name === "RecordConflictError") {
+          results.push({ operationId: operation.operationId, status: "CONFLICT_REQUIRES_REINSPECTION" });
+        } else {
+          results.push({ operationId: operation.operationId, status: "FAILED", message: error?.message ?? "Repair failed." });
+        }
+      }
+    }
+    return Object.freeze({
+      executedAt: new Date().toISOString(),
+      executed: results.some((item) => item.status === "REPAIRED"),
+      results
     });
   }
 
