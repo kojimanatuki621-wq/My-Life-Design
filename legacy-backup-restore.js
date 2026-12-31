@@ -16,20 +16,20 @@
     const previousMedia = await readMedia();
     if (await exportCurrent() !== true) throw new Error('復元前バックアップの作成に失敗したため、復元を中止しました。');
 
-    let dataWritten = false;
-    let mediaWritten = false;
+    let dataWriteAttempted = false;
+    let mediaWriteAttempted = false;
     try {
+      dataWriteAttempted = true;
       await writeData(nextData);
-      dataWritten = true;
+      mediaWriteAttempted = true;
       await replaceMedia(payload.media);
-      mediaWritten = true;
       return { restored: true, mediaCount: payload.media.length };
     } catch (error) {
       const rollbackErrors = [];
-      if (dataWritten) {
+      if (dataWriteAttempted) {
         try { await writeData(previousData); } catch (rollbackError) { rollbackErrors.push('データの巻き戻しに失敗: ' + rollbackError.message); }
       }
-      if (dataWritten || mediaWritten) {
+      if (mediaWriteAttempted) {
         try { await replaceMedia(previousMedia); } catch (rollbackError) { rollbackErrors.push('画像の巻き戻しに失敗: ' + rollbackError.message); }
       }
       if (rollbackErrors.length) {
