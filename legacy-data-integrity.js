@@ -83,7 +83,9 @@
       throw new TypeError('A legacy application data snapshot is required.');
     }
 
-    if (!Array.isArray(mediaRecords)) throw new TypeError('Media records must be an array.');\n\n    const findings = [];
+    if (!Array.isArray(mediaRecords)) throw new TypeError('Media records must be an array.');
+
+    const findings = [];
     const collections = {};
     const add = (code, entityType, entityId, message, severity = 'ERROR', sourcePath = null) => {
       const resolvedPath = sourcePath || ENTITY_COLLECTION[entityType] ||
