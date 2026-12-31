@@ -25,7 +25,9 @@ test("legacy integrity inspection detects duplicate ids and broken plan referenc
   const report = service.inspect(snapshot);
   assert.equal(report.readOnly, true);
   assert.equal(report.scope, "LEGACY_APPLICATION_DATA");
-  assert.ok(report.findings.some(x => x.code === "DUPLICATE_ENTITY_ID" && x.entityId === "t1"));
+  assert.ok(report.findings.some(x => x.code === "DUPLICATE_ENTITY_ID" && x.entityId === "t1" && x.sourcePath === "tasks"));
+  assert.ok(report.findings.every(x => typeof x.findingId === "string" && x.findingId.startsWith("legacy-finding-")));
+  assert.equal(new Set(report.findings.map(x => x.findingId)).size, report.findings.length);
   assert.ok(report.findings.some(x => x.code === "MISSING_MILESTONE_GOAL"));
   assert.ok(report.findings.some(x => x.code === "MISSING_PLAN_GOAL"));
   assert.ok(report.findings.some(x => x.code === "PLAN_HIERARCHY_CYCLE"));
@@ -63,6 +65,7 @@ test("legacy integrity repair preview is advisory and never executable", () => {
   assert.equal(preview.executable, false);
   assert.equal(preview.operations.length, report.findings.length);
   assert.ok(preview.operations.every(x => x.status === "REVIEW_REQUIRED"));
+  assert.ok(preview.operations.every(x => typeof x.findingId === "string" && x.sourcePath === "tasks"));
   assert.ok(preview.operations.every(x => x.executable === false));
   assert.ok(preview.operations.every(x => x.requiresConfirmation === true));
   assert.throws(() => service.createRepairPreview({ findings: [] }), /report is required/);
