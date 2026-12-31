@@ -19,7 +19,7 @@ Projects are first-class containers for organizing work across multiple canonica
 - Archive/trash are lifecycle states, not workflow statuses; permanent deletion is intentionally not part of this service.
 
 ## Current scope
-This is the foundational project model and service. Record membership management, automatic progress calculation, project dashboards, and UI are subsequent stages.
+This is the foundational project model and service. Project membership and automatic progress calculation are implemented; project dashboards and UI remain subsequent stages.
 
 
 ## Record membership
@@ -38,3 +38,12 @@ Only active projects and active records can be newly assigned. Duplicate additio
 The automatic value is the rounded arithmetic mean of trackable active member records and active child projects that have a calculable value. Each direct record and each child project contributes one equally weighted component. A parent therefore reflects child-project progress as one component; it does not flatten and double-count every descendant record.
 
 Manual mode displays `manualProgress` while still returning `computedValue` for comparison. If there are no trackable components, the automatic value is `null` (not 0%). Progress is calculated on read and is not persisted as a potentially stale number.
+
+
+## Read-only project queries
+
+`CoreServices.projectQueries` exposes read-only project data queries:
+- `getRecords(projectId, options)` returns records linked through `record.projectIds`. It defaults to ACTIVE records and supports lifecycle, type, sort, order, and limit filters.
+- `getDetail(projectId, options)` bundles the project, its parent, active child projects, visible member records, lifecycle counts for all member records, and the current progress result.
+
+The query service does not duplicate or mutate records. Archived and trashed records remain included in lifecycle counts, but are hidden from the default record list. Pass `lifecycleState: null` to `getRecords` to include every lifecycle state; `getDetail` uses `recordLifecycleState: null` for the equivalent behavior.
