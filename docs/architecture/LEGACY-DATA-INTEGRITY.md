@@ -72,13 +72,9 @@ schema identifiers, required data containers and collections, media payload
 shape, unique media IDs, and Base64 syntax. Invalid files are rejected before
 the restore flow begins.
 
-This is a preflight validation boundary, not a transactional restore. The
-existing restore path still writes the application snapshot and media in
-separate storage operations. A later improvement must make media replacement
-atomic within IndexedDB, stage the localStorage replacement until media writes
-succeed, and provide recovery if a cross-store operation fails. The current
-preflight does not guarantee semantic correctness of every record or verify
-that decoded media bytes are valid images.
+This preflight does not guarantee semantic correctness of every record or verify
+that decoded media bytes are valid images. Transaction sequencing and crash
+recovery are described in the durable restore recovery journal section below.
 
 The restore coordinator now captures the prior localStorage snapshot and media
 records in memory, requires the current-state export to complete, writes the
@@ -88,11 +84,10 @@ attempts to restore both prior snapshots and reports explicitly if rollback
 also fails. The current media store is not modified by a sequence of individual
 transactions anymore.
 
-This improves failure handling but is not a true atomic commit across
-localStorage and IndexedDB. A browser/process crash between the two storage
-commits can still leave them temporarily out of sync; a durable cross-store
-recovery journal is a remaining hardening task. The in-memory rollback also
-cannot recover from abrupt process termination.
+The in-memory rollback is supplemented by the durable recovery journal described
+below, which allows the next startup to complete or roll back an interrupted
+restore. Browser storage eviction, corruption, or unavailable IndexedDB can
+still prevent automatic recovery.
 
 ## Durable restore recovery journal
 
