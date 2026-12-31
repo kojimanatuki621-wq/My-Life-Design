@@ -12,6 +12,7 @@ test("core services compose record, relation, and history around one database ma
   assert.ok(services.relations);
   assert.ok(services.history);
   assert.ok(services.projects);
+  assert.ok(services.projectProgress);
   assert.equal(Object.isFrozen(services), true);
 });
 
