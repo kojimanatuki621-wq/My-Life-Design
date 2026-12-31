@@ -5,7 +5,7 @@ import { CoreServices } from "../../src/core/CoreServices.js";
 test("core services compose record, relation, and history around one database manager", () => {
   const databaseManager = {
     database: { transaction() {} },
-    repositories: { records: {}, relations: {}, history: {} }
+    repositories: { records: {}, relations: {}, history: {}, projects: {} }
   };
   const services = new CoreServices({ databaseManager });
   assert.ok(services.records);
