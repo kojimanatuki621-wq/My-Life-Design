@@ -49,21 +49,33 @@
 
   function isValidRepairJournal(journal) {
     if (!journal || journal.id !== REPAIR_JOURNAL_ID || journal.phase !== 'PREPARED' ||
-        typeof journal.previousSnapshot !== 'string' || typeof journal.nextSnapshot !== 'string') return false;
+        typeof journal.previousSnapshot !== 'string' || typeof journal.nextSnapshot !== 'string' ||
+        typeof journal.previousHistory !== 'string' || typeof journal.nextHistory !== 'string') return false;
     try {
       const previous = JSON.parse(journal.previousSnapshot);
       const next = JSON.parse(journal.nextSnapshot);
+      const previousHistory = JSON.parse(journal.previousHistory);
+      const nextHistory = JSON.parse(journal.nextHistory);
       return previous && typeof previous === 'object' && !Array.isArray(previous) &&
-        next && typeof next === 'object' && !Array.isArray(next);
+        next && typeof next === 'object' && !Array.isArray(next) &&
+        Array.isArray(previousHistory) && Array.isArray(nextHistory);
     } catch { return false; }
   }
 
+  function parseHistory(raw) {
+    if (raw == null || raw === '') return [];
+    const history = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!Array.isArray(history) || history.some(entry =>
+      !entry || typeof entry.id !== 'string' || typeof entry.action !== 'string' ||
+      typeof entry.status !== 'string' || !Array.isArray(entry.before) || !Array.isArray(entry.after))) {
+      throw new Error('修復履歴の形式が不正です。履歴を上書きせず処理を中止しました。');
+    }
+    return history;
+  }
+
   async function recoverPendingRepair(adapters) {
-    if (typeof adapters?.readJournal !== 'function' ||
-        typeof adapters?.writeSnapshot !== 'function' ||
-        typeof adapters?.readSnapshot !== 'function' ||
-        typeof adapters?.clearJournal !== 'function') {
-      throw new TypeError('Repair recovery adapters are required.');
+    for (const name of ['readJournal','writeSnapshot','readSnapshot','writeHistory','readHistory','clearJournal']) {
+      if (typeof adapters?.[name] !== 'function') throw new TypeError(name + ' adapter is required.');
     }
     const journal = await adapters.readJournal();
     if (journal == null) return { recovered: false, reason: 'no-journal' };
@@ -71,12 +83,48 @@
       throw new Error('修復ジャーナルが不正です。元データを推測で変更せず、起動を停止してください。');
     }
     await adapters.writeSnapshot(journal.previousSnapshot);
+    await adapters.writeHistory(journal.previousHistory);
     const restored = await adapters.readSnapshot();
-    if (JSON.stringify(restored) !== journal.previousSnapshot) {
-      throw new Error('修復前データの復元を読み戻し確認できません。ジャーナルを保持します。');
+    const restoredHistory = parseHistory(await adapters.readHistory());
+    if (JSON.stringify(restored) !== journal.previousSnapshot ||
+        JSON.stringify(restoredHistory) !== journal.previousHistory) {
+      throw new Error('修復前データまたは履歴の復元を確認できません。ジャーナルを保持します。');
     }
     await adapters.clearJournal();
     return { recovered: true, action: 'rolled-back' };
+  }
+
+  async function commitRepairState(previousSnapshot, nextSnapshot, previousHistory, nextHistory, metadata, adapters) {
+    const journal = {
+      id: REPAIR_JOURNAL_ID, phase: 'PREPARED',
+      ...metadata, previousSnapshot, nextSnapshot,
+      previousHistory, nextHistory, createdAt: new Date().toISOString()
+    };
+    await adapters.writeJournal(journal);
+    try {
+      await adapters.writeSnapshot(nextSnapshot);
+      if (JSON.stringify(await adapters.readSnapshot()) !== nextSnapshot) {
+        throw new Error('修復後データの読み戻し確認に失敗しました。');
+      }
+      await adapters.writeHistory(nextHistory);
+      if (JSON.stringify(parseHistory(await adapters.readHistory())) !== nextHistory) {
+        throw new Error('修復履歴の保存確認に失敗しました。');
+      }
+      await adapters.clearJournal();
+    } catch (error) {
+      try {
+        await adapters.writeSnapshot(previousSnapshot);
+        await adapters.writeHistory(previousHistory);
+        if (JSON.stringify(await adapters.readSnapshot()) !== previousSnapshot ||
+            JSON.stringify(parseHistory(await adapters.readHistory())) !== previousHistory) {
+          throw new Error('復元後データまたは履歴の読み戻し確認に失敗しました。');
+        }
+        await adapters.clearJournal();
+      } catch (rollbackError) {
+        throw new Error('修復に失敗し、元データ・履歴への自動復元も確認できませんでした。修復ジャーナルを保持しています。ブラウザデータを消去しないでください。' + error.message + ' / ' + rollbackError.message);
+      }
+      throw new Error('修復に失敗したため、変更前のデータと履歴へ戻しました: ' + error.message);
+    }
   }
 
   async function executeRepairPreview(preview, operationId, adapters) {
@@ -89,8 +137,7 @@
     if (!operation) throw new Error('指定された修復候補が見つかりません。');
     if (operation.classification !== 'SAFE_CANDIDATE' ||
         operation.findingCode !== 'DUPLICATE_COLLECTION_TAG' ||
-        operation.entityType !== 'COLLECTION' ||
-        operation.sourcePath !== 'collection' ||
+        operation.entityType !== 'COLLECTION' || operation.sourcePath !== 'collection' ||
         !Array.isArray(operation.before) || !Array.isArray(operation.after) ||
         !operation.before.every(tag => typeof tag === 'string') ||
         !operation.after.every(tag => typeof tag === 'string') ||
@@ -99,12 +146,10 @@
         operation.affectedCount <= 0) {
       throw new Error('この項目は自動修復の対象外です。手動確認してください。');
     }
-    for (const name of ['readSnapshot','writeSnapshot','writeJournal','readJournal','clearJournal']) {
+    for (const name of ['readSnapshot','writeSnapshot','writeJournal','readJournal','clearJournal','readHistory','writeHistory']) {
       if (typeof adapters?.[name] !== 'function') throw new TypeError(name + ' adapter is required.');
     }
-    if (await adapters.readJournal()) {
-      throw new Error('未完了の修復ジャーナルがあります。先に復旧を行ってください。');
-    }
+    if (await adapters.readJournal()) throw new Error('未完了の修復ジャーナルがあります。先に復旧を行ってください。');
     const current = await adapters.readSnapshot();
     if (!current || !Array.isArray(current.collection)) throw new Error('現在の保存データを確認できません。');
     const matches = current.collection.filter(item => item && item.id === operation.entityId);
@@ -112,35 +157,58 @@
         JSON.stringify(matches[0].tags) !== JSON.stringify(operation.before)) {
       throw new Error('検査後に対象データが変更されています。再検査してからやり直してください。');
     }
-
+    const history = parseHistory(await adapters.readHistory());
     const previousSnapshot = JSON.stringify(current);
     const next = JSON.parse(previousSnapshot);
-    const target = next.collection.find(item => item && item.id === operation.entityId);
-    target.tags = [...operation.after];
+    next.collection.find(item => item && item.id === operation.entityId).tags = [...operation.after];
     const nextSnapshot = JSON.stringify(next);
-    const journal = {
-      id: REPAIR_JOURNAL_ID, phase: 'PREPARED',
-      operationId, previousSnapshot, nextSnapshot,
-      createdAt: new Date().toISOString()
+    const entry = {
+      id: 'repair-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+      action: 'DEDUPLICATE_COLLECTION_TAGS', operationId,
+      findingCode: operation.findingCode, entityType: operation.entityType,
+      entityId: operation.entityId, sourcePath: operation.sourcePath,
+      before: [...operation.before], after: [...operation.after],
+      affectedCount: operation.affectedCount,
+      status: 'COMPLETED', undoable: true,
+      createdAt: new Date().toISOString(), undoneAt: null
     };
-    await adapters.writeJournal(journal);
-    try {
-      await adapters.writeSnapshot(nextSnapshot);
-      const saved = await adapters.readSnapshot();
-      if (JSON.stringify(saved) !== nextSnapshot) throw new Error('修復後データの読み戻し確認に失敗しました。');
-      await adapters.clearJournal();
-      return { repaired: true, operationId, snapshot: saved };
-    } catch (error) {
-      try {
-        await adapters.writeSnapshot(previousSnapshot);
-        const restored = await adapters.readSnapshot();
-        if (JSON.stringify(restored) !== previousSnapshot) throw new Error('復元後データの読み戻し確認に失敗しました。');
-        await adapters.clearJournal();
-      } catch (rollbackError) {
-        throw new Error('修復に失敗し、元データへの自動復元も確認できませんでした。修復ジャーナルを保持しています。ブラウザデータを消去しないでください。' + error.message + ' / ' + rollbackError.message);
-      }
-      throw new Error('修復に失敗したため、変更前のデータへ戻しました: ' + error.message);
+    const nextHistory = JSON.stringify([...history, entry]);
+    await commitRepairState(previousSnapshot, nextSnapshot, JSON.stringify(history), nextHistory,
+      { operationId, auditEntryId: entry.id }, adapters);
+    return { repaired: true, operationId, auditEntry: entry, snapshot: next };
+  }
+
+  async function undoRepair(entryId, adapters) {
+    for (const name of ['readSnapshot','writeSnapshot','writeJournal','readJournal','clearJournal','readHistory','writeHistory']) {
+      if (typeof adapters?.[name] !== 'function') throw new TypeError(name + ' adapter is required.');
     }
+    if (await adapters.readJournal()) throw new Error('未完了の修復ジャーナルがあります。先に復旧を行ってください。');
+    const history = parseHistory(await adapters.readHistory());
+    const index = history.findIndex(entry => entry.id === entryId);
+    if (index < 0) throw new Error('指定された修復履歴が見つかりません。');
+    const entry = history[index];
+    if (entry.status !== 'COMPLETED' || entry.undoable !== true ||
+        entry.action !== 'DEDUPLICATE_COLLECTION_TAGS') {
+      throw new Error('この履歴は取り消しできません。');
+    }
+    const current = await adapters.readSnapshot();
+    if (!current || !Array.isArray(current.collection)) throw new Error('現在の保存データを確認できません。');
+    const matches = current.collection.filter(item => item && item.id === entry.entityId);
+    if (matches.length !== 1 || !Array.isArray(matches[0].tags) ||
+        JSON.stringify(matches[0].tags) !== JSON.stringify(entry.after)) {
+      throw new Error('修復後に対象データが変更されています。安全のため取り消しを中止しました。');
+    }
+    const previousSnapshot = JSON.stringify(current);
+    const next = JSON.parse(previousSnapshot);
+    next.collection.find(item => item && item.id === entry.entityId).tags = [...entry.before];
+    const nextSnapshot = JSON.stringify(next);
+    const nextHistoryItems = history.map((item, i) => i === index
+      ? { ...item, status: 'UNDONE', undoable: false, undoneAt: new Date().toISOString() }
+      : item);
+    const nextHistory = JSON.stringify(nextHistoryItems);
+    await commitRepairState(previousSnapshot, nextSnapshot, JSON.stringify(history), nextHistory,
+      { operationId: entry.operationId, auditEntryId: entry.id, undo: true }, adapters);
+    return { undone: true, entryId, snapshot: next, history: nextHistoryItems };
   }
 
   function createRepairPreview(report, snapshot = null) {
@@ -405,5 +473,5 @@
     });
   }
 
-  window.LegacyDataIntegrityService = Object.freeze({ inspect, createRepairPreview, executeRepairPreview, recoverPendingRepair });
+  window.LegacyDataIntegrityService = Object.freeze({ inspect, createRepairPreview, executeRepairPreview, recoverPendingRepair, undoRepair });
 })();
