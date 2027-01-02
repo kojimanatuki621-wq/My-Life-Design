@@ -334,3 +334,23 @@ test("startup recovery remains compatible with an older journal without audit fi
   assert.deepEqual(adapters.state().stored.collection[0].tags, snapshot.collection[0].tags);
   assert.deepEqual(adapters.state().history, []);
 });
+
+
+test("audit history write failure rolls back the data snapshot and retains no false completion", async () => {
+  const { snapshot, preview, operation } = makeRepairFixture();
+  let writes = 0;
+  const adapters = makeRepairAdapters(snapshot, {
+    writeHistory: async raw => {
+      writes += 1;
+      if (writes === 1) throw new Error("simulated history storage failure");
+      adapters._setHistory(JSON.parse(raw));
+    }
+  });
+  await assert.rejects(
+    service.executeRepairPreview(preview, operation.id, adapters),
+    /変更前のデータと履歴へ戻しました/
+  );
+  assert.deepEqual(adapters.state().stored.collection[0].tags, snapshot.collection[0].tags);
+  assert.deepEqual(adapters.state().history, []);
+  assert.equal(adapters.state().journal, null);
+});
