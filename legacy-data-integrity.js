@@ -50,12 +50,13 @@
   function isValidRepairJournal(journal) {
     if (!journal || journal.id !== REPAIR_JOURNAL_ID || journal.phase !== 'PREPARED' ||
         typeof journal.previousSnapshot !== 'string' || typeof journal.nextSnapshot !== 'string' ||
-        typeof journal.previousHistory !== 'string' || typeof journal.nextHistory !== 'string') return false;
+        (journal.previousHistory !== undefined && typeof journal.previousHistory !== 'string') ||
+        (journal.nextHistory !== undefined && typeof journal.nextHistory !== 'string')) return false;
     try {
       const previous = JSON.parse(journal.previousSnapshot);
       const next = JSON.parse(journal.nextSnapshot);
-      const previousHistory = JSON.parse(journal.previousHistory);
-      const nextHistory = JSON.parse(journal.nextHistory);
+      const previousHistory = JSON.parse(journal.previousHistory ?? '[]');
+      const nextHistory = JSON.parse(journal.nextHistory ?? '[]');
       return previous && typeof previous === 'object' && !Array.isArray(previous) &&
         next && typeof next === 'object' && !Array.isArray(next) &&
         Array.isArray(previousHistory) && Array.isArray(nextHistory);
@@ -83,11 +84,12 @@
       throw new Error('修復ジャーナルが不正です。元データを推測で変更せず、起動を停止してください。');
     }
     await adapters.writeSnapshot(journal.previousSnapshot);
-    await adapters.writeHistory(journal.previousHistory);
+    const previousHistory = journal.previousHistory ?? '[]';
+    await adapters.writeHistory(previousHistory);
     const restored = await adapters.readSnapshot();
     const restoredHistory = parseHistory(await adapters.readHistory());
     if (JSON.stringify(restored) !== journal.previousSnapshot ||
-        JSON.stringify(restoredHistory) !== journal.previousHistory) {
+        JSON.stringify(restoredHistory) !== previousHistory) {
       throw new Error('修復前データまたは履歴の復元を確認できません。ジャーナルを保持します。');
     }
     await adapters.clearJournal();
