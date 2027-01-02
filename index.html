@@ -306,8 +306,8 @@ if($('runLegacyIntegrity'))$('runLegacyIntegrity').onclick=async()=>{
     });
     data=result.snapshot;
     status('DATA REPAIR COMPLETE');
-    alert('修復が完了し、保存内容も確認できました。');
-    $('runLegacyIntegrity')?.click();
+    alert('修復が完了し、保存内容と修復履歴も確認できました。');
+    render('integrity');
    }catch(error){alert('修復できませんでした。\\n'+error.message);repairButton.disabled=false;}
   });
  }catch(error){target.innerHTML='<div class="notice">検査に失敗しました：'+esc(error.message)+'</div>';}
