@@ -186,16 +186,20 @@ function makeRepairFixture(tags = ["music", "music", "art"]) {
 function makeRepairAdapters(initial, overrides = {}) {
   let stored = structuredClone(initial);
   let journal = null;
+  let history = [];
   return {
-    state: () => ({ stored: structuredClone(stored), journal }),
+    state: () => ({ stored: structuredClone(stored), journal, history: structuredClone(history) }),
     readSnapshot: async () => structuredClone(stored),
     writeSnapshot: async raw => { stored = JSON.parse(raw); },
     writeJournal: async value => { journal = structuredClone(value); },
     readJournal: async () => journal,
     clearJournal: async () => { journal = null; },
+    readHistory: async () => structuredClone(history),
+    writeHistory: async raw => { history = JSON.parse(raw); },
     ...overrides,
     _setStored: value => { stored = structuredClone(value); },
-    _setJournal: value => { journal = structuredClone(value); }
+    _setJournal: value => { journal = structuredClone(value); },
+    _setHistory: value => { history = structuredClone(value); }
   };
 }
 
@@ -206,6 +210,9 @@ test("confirmed safe repair writes only the exact previewed tag change", async (
   assert.equal(result.repaired, true);
   assert.deepEqual(result.snapshot.collection[0].tags, ["music", "art"]);
   assert.equal(adapters.state().journal, null);
+  assert.equal(adapters.state().history.length, 1);
+  assert.equal(adapters.state().history[0].status, "COMPLETED");
+  assert.deepEqual(adapters.state().history[0].before, ["music", "music", "art"]);
   assert.deepEqual(snapshot.collection[0].tags, ["music", "music", "art"]);
 });
 
@@ -249,7 +256,8 @@ test("startup recovery rolls back a pending integrity repair journal", async () 
   adapters._setStored(next);
   adapters._setJournal({
     id: "active-integrity-repair", phase: "PREPARED",
-    previousSnapshot: JSON.stringify(snapshot), nextSnapshot: JSON.stringify(next)
+    previousSnapshot: JSON.stringify(snapshot), nextSnapshot: JSON.stringify(next),
+    previousHistory: "[]", nextHistory: "[]"
   });
   const result = await service.recoverPendingRepair(adapters);
   assert.deepEqual(adapters.state().stored.collection[0].tags, snapshot.collection[0].tags);
@@ -265,4 +273,47 @@ test("repair executor rejects manual-review operations", async () => {
     service.executeRepairPreview(manual, manual.operations[0].id, adapters),
     /対象外/
   );
+});
+
+
+test("repair audit entry can be undone exactly once when the target is unchanged", async () => {
+  const { snapshot, preview, operation } = makeRepairFixture();
+  const adapters = makeRepairAdapters(snapshot);
+  const repaired = await service.executeRepairPreview(preview, operation.id, adapters);
+  const undone = await service.undoRepair(repaired.auditEntry.id, adapters);
+  assert.equal(undone.undone, true);
+  assert.deepEqual(undone.snapshot.collection[0].tags, ["music", "music", "art"]);
+  assert.equal(adapters.state().history[0].status, "UNDONE");
+  assert.equal(adapters.state().history[0].undoable, false);
+  await assert.rejects(service.undoRepair(repaired.auditEntry.id, adapters), /取り消しできません/);
+});
+
+test("undo rejects if the repaired record changed after the repair", async () => {
+  const { snapshot, preview, operation } = makeRepairFixture();
+  const adapters = makeRepairAdapters(snapshot);
+  const repaired = await service.executeRepairPreview(preview, operation.id, adapters);
+  const changed = structuredClone(repaired.snapshot);
+  changed.collection[0].tags.push("new-tag");
+  adapters._setStored(changed);
+  await assert.rejects(service.undoRepair(repaired.auditEntry.id, adapters), /変更されています/);
+  assert.equal(adapters.state().history[0].status, "COMPLETED");
+});
+
+test("startup recovery restores both the prior snapshot and prior audit history", async () => {
+  const { snapshot, preview, operation } = makeRepairFixture();
+  const adapters = makeRepairAdapters(snapshot);
+  const repaired = await service.executeRepairPreview(preview, operation.id, adapters);
+  const previousHistory = [];
+  adapters._setStored(repaired.snapshot);
+  adapters._setHistory(adapters.state().history);
+  adapters._setJournal({
+    id: "active-integrity-repair", phase: "PREPARED",
+    previousSnapshot: JSON.stringify(snapshot), nextSnapshot: JSON.stringify(repaired.snapshot),
+    previousHistory: JSON.stringify(previousHistory),
+    nextHistory: JSON.stringify(adapters.state().history)
+  });
+  await service.recoverPendingRepair(adapters);
+  assert.deepEqual(adapters.state().stored.collection[0].tags, snapshot.collection[0].tags);
+  assert.deepEqual(adapters.state().history, previousHistory);
+  assert.equal(adapters.state().journal, null);
 });
