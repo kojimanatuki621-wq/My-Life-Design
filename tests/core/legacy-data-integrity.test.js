@@ -317,3 +317,20 @@ test("startup recovery restores both the prior snapshot and prior audit history"
   assert.deepEqual(adapters.state().history, previousHistory);
   assert.equal(adapters.state().journal, null);
 });
+
+
+test("startup recovery remains compatible with an older journal without audit fields", async () => {
+  const { snapshot, preview, operation } = makeRepairFixture();
+  const adapters = makeRepairAdapters(snapshot);
+  const next = structuredClone(snapshot);
+  next.collection[0].tags = [...operation.after];
+  adapters._setStored(next);
+  adapters._setJournal({
+    id: "active-integrity-repair", phase: "PREPARED",
+    previousSnapshot: JSON.stringify(snapshot), nextSnapshot: JSON.stringify(next)
+  });
+  const result = await service.recoverPendingRepair(adapters);
+  assert.equal(result.recovered, true);
+  assert.deepEqual(adapters.state().stored.collection[0].tags, snapshot.collection[0].tags);
+  assert.deepEqual(adapters.state().history, []);
+});
