@@ -179,3 +179,35 @@ are executable. Every other finding remains manual review. This executor is
 not a general-purpose repair engine and does not alter IDs, references, media,
 trash, history, or other collections. Browser storage eviction or corruption
 can still prevent recovery, so independent backup exports remain important.
+## Repair audit history and guarded undo
+
+The Settings > Data Integrity screen now keeps a separate repair history in
+`my-life-design-v1.integrity-repair-history`; it does not mix repair metadata
+into user-authored edit history. Each successful duplicate-tag repair records
+a unique history ID, operation and finding codes, target collection item ID,
+timestamp, exact before/after tag arrays, affected count, completion status,
+and whether undo is still available.
+
+The history is written as part of the same recoverable repair sequence:
+- A PREPARED journal contains the previous and intended application snapshots
+  and the previous and intended audit-history arrays.
+- The application snapshot is written and read-back verified.
+- The audit history is written and read-back verified.
+- Only then is the journal cleared.
+- If a write or verification fails, both the previous snapshot and previous
+  history are restored and verified. If the browser closes mid-operation,
+  startup recovery restores both previous states before normal app loading.
+
+The UI offers an explicit undo action for completed duplicate-tag repairs.
+Undo is allowed only if the target item ID still resolves uniquely and its
+current tags exactly match the recorded post-repair array. It restores the
+recorded before-array and marks the audit entry UNDONE; the same entry cannot
+be undone twice. If the record has changed since repair, undo is refused and
+the history remains unchanged. Undo itself uses the same journal, verification,
+and rollback protections.
+
+The history is stored in this browser's localStorage, not synced to an account
+or server. It is not a substitute for an independently exported backup.
+Clearing browser storage or losing the device can remove both the application
+data and its local audit history. Only this narrowly defined duplicate-tag
+repair currently has an undo path.
